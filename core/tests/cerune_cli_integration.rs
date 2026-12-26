@@ -114,6 +114,41 @@ fn execute_ir_runs_the_program() {
 }
 
 #[test]
+fn stopped_executions_show_prior_output_diagnostic_and_status() {
+    if skip_if_unavailable() {
+        return;
+    }
+
+    let source = r#"print("  開始  ");
+print(false);
+zero: i64 = 0;
+print(1 / zero);
+print("unreachable");"#;
+
+    for path in [ExecutionPath::Ir, ExecutionPath::Mir, ExecutionPath::Ssa, ExecutionPath::Vm] {
+        let request = ExecuteRequest {
+            source: source.to_owned(),
+            source_path: None,
+            path,
+            string_heap_limit: None,
+            array_heap_limit: None,
+        };
+
+        let Err(report) = cerune_cli::execute(request) else {
+            panic!("{path:?} should stop at the division");
+        };
+
+        let diagnostic = report
+            .strip_prefix("[stdout]\n  開始  \nfalse\n[stderr]\ncerune: ")
+            .expect("preserve output before the diagnostic");
+
+        assert!(diagnostic.contains("at 4:7"), "{path:?}: {diagnostic}");
+        assert!(!diagnostic.contains("unreachable"));
+        assert!(diagnostic.ends_with("exit code: 1"), "{path:?}: {diagnostic}");
+    }
+}
+
+#[test]
 fn load_modules_reads_the_entry_source() {
     if skip_if_unavailable() {
         return;
