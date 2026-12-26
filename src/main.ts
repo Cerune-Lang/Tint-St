@@ -174,6 +174,13 @@ let currentPath: string | null = null;
 
 const openFiles = new Map<string, OpenFile>();
 
+// 処理中の表示と失敗の詳細はタブに保持し、Snapshot には成功時の出力を保存します。
+const outputNotices = new Map<OutputKind, {
+  state: "working" | "error";
+  status: string;
+  detail?: string;
+}>();
+
 let untitledText = initialSource;
 
 let loadedModules: ModuleFile[] | null = null;
@@ -519,15 +526,23 @@ function showOutput(
       );
     });
 
-  const output = outputs[kind];
+  const notice = outputNotices.get(kind);
+
+  if (notice) {
+    renderOutput(kind, notice.detail ?? notice.status);
+    setStatus(notice.status, notice.state);
+    return;
+  }
+
+  setStatus("Ready");
 
   if (kind === "modules") {
     renderModules();
     return;
   }
 
-  if (output) {
-    renderOutput(kind, output);
+  if (outputs[kind]) {
+    renderOutput(kind, outputs[kind]);
     return;
   }
 
@@ -1267,10 +1282,8 @@ async function runExecution() {
     return;
   }
 
-  const path =
-    executionPathForOutput(
-      activeOutput,
-    );
+  const kind = activeOutput;
+  const path = executionPathForOutput(kind);
 
   if (!path) {
     outputElement().textContent =
@@ -1283,51 +1296,72 @@ async function runExecution() {
     return;
   }
 
-  const button =
-    document.querySelector<HTMLButtonElement>(
-      "#run-button",
-    );
+  await runForTab(kind, async () => {
+    const result = await backend.execute({
+      source: sourceText(),
+      sourcePath: currentPath,
+      path,
+      ...heapArgs(),
+    });
+
+    return result.output;
+  });
+}
+
+// Run と Compare の完了先は操作を始めたタブです。
+async function runForTab(
+  kind: OutputKind,
+  request: () => Promise<string>,
+) {
+  const path = executionPathForOutput(kind);
+  const button = document.querySelector<HTMLButtonElement>(
+    path ? "#run-button" : "#emit-button",
+  );
+
+  if (button?.disabled) {
+    return;
+  }
 
   if (button) {
     button.disabled = true;
   }
 
-  setStatus(
-    `Running ${path.toUpperCase()}…`,
-    "working",
-  );
+  outputNotices.set(kind, {
+    state: "working",
+    status: path
+      ? `Running ${path.toUpperCase()}…`
+      : "Comparing x64 targets…",
+  });
+  showOutput(kind);
 
   try {
-    const result =
-      await backend.execute({
-        source: sourceText(),
-        sourcePath: currentPath,
-        path,
-        ...heapArgs(),
-      });
-
-    outputs[activeOutput] =
-      result.output;
-
-    showOutput(activeOutput);
-
-    setStatus("Ready");
+    outputs[kind] = await request();
+    outputNotices.delete(kind);
   } catch (error) {
-    outputElement().textContent =
-      String(error);
-
-    setStatus(
-      "Execution error",
-      "error",
-    );
+    outputs[kind] = "";
+    outputNotices.set(kind, {
+      state: "error",
+      status: path ? "Execution error" : "Comparison error",
+      detail: error instanceof Error ? error.message : String(error),
+    });
   } finally {
     if (button) {
       button.disabled = false;
     }
   }
+
+  if (activeOutput === kind) {
+    showOutput(kind);
+  }
 }
 
 async function emit() {
+  const tab = activeOutput;
+
+  if (document.querySelector("#emit-button:disabled")) {
+    return;
+  }
+
   if (activeGroup === "compare") {
     await runCompare();
     return;
@@ -1366,9 +1400,11 @@ async function emit() {
     Object.assign(outputs, result);
 
     showOutput(activeOutput);
-
-    setStatus("Ready");
   } catch (error) {
+    if (activeOutput !== tab) {
+      return;
+    }
+
     outputElement().textContent =
       String(error);
 
@@ -1384,8 +1420,8 @@ async function emit() {
 }
 
 async function runCompare() {
-  const kind =
-    compareKindForOutput(activeOutput);
+  const tab = activeOutput;
+  const kind = compareKindForOutput(tab);
 
   if (!kind) {
     setStatus(
@@ -1395,49 +1431,16 @@ async function runCompare() {
     return;
   }
 
-  const button =
-    document.querySelector<HTMLButtonElement>(
-      "#emit-button",
-    );
-
-  if (button) {
-    button.disabled = true;
-  }
-
-  setStatus(
-    "Comparing x64 targets…",
-    "working",
+  await runForTab(tab, () =>
+    backend.compare({
+      source: sourceText(),
+      sourcePath: currentPath,
+      kind,
+      annotateOrigins: annotateOrigins(),
+      nativeSsa: nativeSsa(),
+      ...heapArgs(),
+    }),
   );
-
-  try {
-    const diff =
-      await backend.compare({
-        source: sourceText(),
-        sourcePath: currentPath,
-        kind,
-        annotateOrigins: annotateOrigins(),
-        nativeSsa: nativeSsa(),
-        ...heapArgs(),
-      });
-
-    outputs[activeOutput] = diff;
-
-    showOutput(activeOutput);
-
-    setStatus("Ready");
-  } catch (error) {
-    outputElement().textContent =
-      String(error);
-
-    setStatus(
-      "Comparison error",
-      "error",
-    );
-  } finally {
-    if (button) {
-      button.disabled = false;
-    }
-  }
 }
 
 function outputLabelForKind(

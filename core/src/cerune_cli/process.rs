@@ -1,6 +1,6 @@
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Output};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 pub(super) fn timestamp() -> u128 {
@@ -37,8 +37,8 @@ pub(super) fn write_temp_source(
     Ok(path)
 }
 
-pub(super) fn run_cerune(command: &str, source_path: &Path, args: &[&str]) -> Result<String, String> {
-    let output = Command::new("cerune")
+pub(super) fn capture_cerune(command: &str, source_path: &Path, args: &[&str]) -> Result<Output, String> {
+    Command::new("cerune")
         .arg(command)
         .arg(source_path)
         .args(args)
@@ -48,7 +48,11 @@ pub(super) fn run_cerune(command: &str, source_path: &Path, args: &[&str]) -> Re
                 "failed to start Cerune: {error}\n\
                      Make sure `cerune` is installed and available in PATH."
             )
-        })?;
+        })
+}
+
+pub(super) fn run_cerune(command: &str, source_path: &Path, args: &[&str]) -> Result<String, String> {
+    let output = capture_cerune(command, source_path, args)?;
 
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr);

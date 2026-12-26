@@ -20,6 +20,12 @@
 | Modules | Browse imported Cerune files |
 | Snapshot / History | Save outputs and compare them against current results |
 
+## When a run stops early
+
+On desktop and local HTTP, the selected execution tab shows output up to the stop (`[stdout]`), diagnostics (`[stderr]`), then exit status. Tint* omits empty streams and preserves the order within each stream.
+
+Run and Compare keep their progress and results on the tab where you started them, even if you switch tabs. Failures stay in their tabs. Snapshots include output from successful runs.
+
 ## Shortcuts
 
 | Key | Action |
