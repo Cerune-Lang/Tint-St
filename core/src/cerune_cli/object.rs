@@ -81,7 +81,7 @@ fn origin_node_id(name: &str) -> Option<u64> {
     node.parse().ok()
 }
 
-fn describe_object(bytes: &[u8], target: &str) -> Result<String, String> {
+pub(super) fn describe_object(bytes: &[u8], target: &str) -> Result<String, String> {
     let file =
         object::File::parse(bytes).map_err(|error| format!("failed to parse object: {error}"))?;
 

@@ -13,22 +13,31 @@ use tint_core::interface::{
 
 const VALID: &str = "integer: i64 = 1 + 2;\nprint(integer);";
 
-fn cerune_available() -> bool {
-    Command::new("cerune")
-        .arg("--version")
-        .output()
-        .map(|output| output.status.success())
-        .unwrap_or(false)
+fn skip_if_unavailable() -> bool {
+    match Command::new("cerune").arg("--version").output() {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            eprintln!("skipping: cerune was not found in PATH");
+            true
+        }
+        Err(error) => panic!("failed to start cerune: {error}"),
+        Ok(output) => {
+            assert!(output.status.success(), "cerune --version failed: {output:?}");
+            false
+        }
+    }
 }
 
-fn skip_if_unavailable() -> bool {
-    if cerune_available() {
-        return false;
-    }
+fn stdout(command: &mut Command) -> String {
+    let output = command.output().expect("start cerune");
 
-    eprintln!("skipping: `cerune` was not found in PATH");
+    assert!(
+        output.status.success(),
+        "{command:?} failed ({}): {}",
+        output.status,
+        String::from_utf8_lossy(&output.stderr),
+    );
 
-    true
+    String::from_utf8(output.stdout).expect("UTF-8 output from cerune")
 }
 
 #[test]
@@ -68,30 +77,136 @@ fn check_reports_a_diagnostic_for_invalid_source() {
 }
 
 #[test]
-fn observe_returns_pipeline_outputs() {
+fn observe_matches_individual_emissions() {
     if skip_if_unavailable() {
         return;
     }
 
-    let request = ObserveRequest {
-        source: VALID.to_owned(),
-        source_path: None,
-        target: Target::WindowsX64,
-        annotate_origins: false,
-        native_ssa: false,
-        string_heap_limit: None,
-        array_heap_limit: None,
+    // 分岐後に値を使うと、通常の MIR と SSA から戻した MIR で命令の並びが変わります。
+    let source = r#"fn select(flag: bool) -> i64 {
+    mut count: i64 = 0;
+    if flag { count = 1; } else { count = 2; }
+    return count;
+}
+print(select(true));"#;
+
+    let help = stdout(Command::new("cerune").arg("--help"));
+    let observe_help = help
+        .lines()
+        .find(|line| line.trim_start().starts_with("cerune observe "))
+        .expect("observe usage");
+
+    let schema = if observe_help.contains("--emit ") {
+        "cerune-observation-v11"
+    } else {
+        "cerune-observation-v4"
     };
 
-    let observation = cerune_cli::observe(request).expect("observe should succeed");
+    struct Source(std::path::PathBuf);
 
-    assert!(!observation.ir.is_empty());
+    impl Drop for Source {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_file(&self.0);
+        }
+    }
 
-    assert!(!observation.mir.is_empty());
+    let path = std::env::temp_dir()
+        .join(format!("tint-emissions-{}.ceru", std::process::id()));
 
-    assert!(!observation.lir.is_empty());
+    let mut file = std::fs::File::create_new(&path).unwrap();
+    let input = Source(path);
+    std::io::Write::write_all(&mut file, source.as_bytes()).unwrap();
+    drop(file);
 
-    assert!(!observation.manifest.is_empty());
+    let emit = |command: &str, args: &[&str]| {
+        stdout(
+            Command::new("cerune")
+                .arg(command)
+                .arg(&input.0)
+                .args(args)
+                .args(["--string-heap-limit", "512", "--array-heap-limit", "1024"]),
+        )
+    };
+
+    let ir = emit("emit-ir", &[]);
+    let mir = emit("emit-mir", &[]);
+    let ssa = emit("emit-mir", &["--ssa"]);
+    let bytecode = emit("emit-bytecode", &[]);
+    let wat = emit("emit-wat", &[]);
+
+    for target in [Target::WindowsX64, Target::LinuxX64] {
+        let triple = target.as_str();
+        let args = ["--target", triple];
+        let c = emit("emit-c", &args);
+        let qbe = emit("emit-qbe", &args);
+        let llvm = emit("emit-llvm", &args);
+        let llvm_origins = emit("emit-llvm", &["--target", triple, "--annotate-origins"]);
+
+        for native_ssa in [false, true] {
+            let mut native = args.to_vec();
+
+            if native_ssa {
+                native.push("--ssa");
+            }
+
+            let lir = emit("emit-lir", &native);
+
+            for annotate_origins in [false, true] {
+                let case = format!("{triple} SSA={native_ssa} origins={annotate_origins}");
+                let mut asm_args = native.clone();
+
+                if annotate_origins {
+                    asm_args.push("--annotate-origins");
+                }
+
+                let asm = emit("emit-asm", &asm_args);
+                let expected_llvm = if annotate_origins { &llvm_origins } else { &llvm };
+
+                let request = ObserveRequest {
+                    source: source.to_owned(),
+                    source_path: None,
+                    target,
+                    annotate_origins,
+                    native_ssa,
+                    string_heap_limit: Some(512),
+                    array_heap_limit: Some(1024),
+                };
+
+                let view = cerune_cli::observe(request)
+                    .unwrap_or_else(|error| panic!("{case}: {error}"));
+
+                let manifest: serde_json::Value = serde_json::from_str(&view.manifest).unwrap();
+
+                assert_eq!(manifest["schema"], schema, "{case}");
+                assert_eq!(manifest["target"], triple, "{case}");
+                assert_eq!(manifest["executed"], false, "{case}");
+                assert_eq!(manifest["string_heap_limit"], 512, "{case}");
+                assert_eq!(manifest["array_heap_limit"], 1024, "{case}");
+
+                for (stage, actual, expected) in [
+                    ("IR", &view.ir, &ir),
+                    ("MIR", &view.mir, &mir),
+                    ("SSA", &view.ssa, &ssa),
+                    ("bytecode", &view.bytecode, &bytecode),
+                    ("WAT", &view.wat, &wat),
+                    ("C", &view.c, &c),
+                    ("QBE", &view.qbe, &qbe),
+                    ("LLVM", &view.llvm, expected_llvm),
+                    ("LIR", &view.lir, &lir),
+                    ("ASM", &view.direct_asm, &asm),
+                ] {
+                    assert!(!actual.is_empty() && actual == expected, "{case}: {stage}");
+                }
+
+                assert!(view.object.starts_with(&format!("Target: {triple}")), "{case}");
+                assert_eq!(
+                    view.object.contains("=== Origin Symbols ==="),
+                    annotate_origins,
+                    "{case}",
+                );
+            }
+        }
+    }
 }
 
 #[test]

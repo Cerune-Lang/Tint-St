@@ -1,14 +1,13 @@
-//! Cerune コンパイラ CLI との連携を責務ごとに分割したモジュール群です。
+//! Tint* から Cerune CLI を呼び出し、画面に表示する結果を作ります。
 //!
-//! - [`process`]: 外部プロセス起動と一時ファイルの共通処理
-//! - [`observe`]: `cerune observe` によるパイプライン観測
-//! - [`execute`]: `cerune run` 系による実行
-//! - [`diagnostics`]: `cerune check` による診断
-//! - [`modules`]: `cerune emit-sources` によるモジュール読み込み
-//! - [`compare`]: Windows/Linux のターゲット比較
-//! - [`object`]: オブジェクトファイルの解析
-//! - [`toolchain`]: Clang / QBE などの外部ツール呼び出し
-//! - [`diff`]: テキスト差分
+//! - `process` は一時ファイルを用意してコマンドを起動します。
+//! - `observe` は `cerune observe` の生成物を各パネルに対応付けます。
+//! - `object` はオブジェクトファイルを解析します。
+//! - `toolchain` は Clang と QBE でアセンブリを生成します。
+//! - `execute` は選択した経路で対象プログラムを実行します。
+//! - `diagnostics` は `cerune check` の診断を読み取ります。
+//! - `modules` は `cerune emit-sources` から各ファイルの本文を取得します。
+//! - `compare` は Windows 向けと Linux 向けの出力を `diff` で比較します。
 
 mod compare;
 mod diagnostics;

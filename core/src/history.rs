@@ -178,7 +178,7 @@ fn list_into(directory: &Path) -> Result<Vec<SnapshotMeta>, String> {
         metas.push(meta);
     }
 
-    metas.sort_by(|left, right| right.created_at.cmp(&left.created_at));
+    metas.sort_by_key(|entry| std::cmp::Reverse(entry.created_at));
 
     Ok(metas)
 }
