@@ -18,24 +18,28 @@
 | --- | --- |
 | 編集中の診断 | `cerune check` |
 | IR / MIR / SSA / Native LIR | `cerune observe --ssa --lir` |
-| 生成物 | `observe --emit` と `--object` を利用。個別に取り出すときは各 `emit-*` を使う |
+| 生成物 | `observe --emit` でまとめて取得。個別に取り出すときは各 `emit-*` を使う |
 | 実行 | `cerune run` / `run-mir` / `run-mir --ssa` / `run-vm` |
 | importしたファイル | `cerune emit-sources` |
 
 デスクトップ版とローカルHTTP版は、初回の観測時に `cerune --help` で `observe` の `--emit` 対応を確認します。対応版では C、LLVM、QBE、WAT、バイトコードを同じ HIR から作ります。従来版では `observe` と個別コマンド7回で取得します。C の生成にも画面で選んだターゲットを渡します。
 
-SSA の表示には常に `--ssa` を指定します。Native パネルに表示する命令は、次の表のとおり利用者の設定から選びます。
+SSA パネルのために、Tint* は常に `observe --ssa --lir` を実行します。このとき Cerune は SSA を通る前と後の LIR を両方保存し、オブジェクトは SSA を通った命令から作ります。Native SSA をオフにしたときは、表示する命令に合わせて `emit-obj` で SSA を通る前のオブジェクトを取得します。
+
+`observe` の出力一覧に `obj` と `obj-origins` がある版では、次のようにファイルを選びます。
 
 | Native SSA | 出所表示 | 一括出力から使う Native ファイル | 追加のコマンド |
 | --- | --- | --- | --- |
 | オフ | オフ | LIR | `emit-asm`、`emit-obj` |
 | オフ | オン | LIR、`program.origins.s` | `emit-obj` |
-| オン | オフ | SSA 経由の LIR、`program.s` | `emit-obj` |
-| オン | オン | SSA 経由の LIR、`program.ssa.origins.s`、`program.o` | なし |
+| オン | オフ | SSA 経由の LIR、`program.s`、`program.o`（`--emit obj`） | なし |
+| オン | オン | SSA 経由の LIR、`program.ssa.origins.s`、`program.o`（`--emit obj-origins`） | なし |
 
-一括出力の `--object` は最後に選んだ経路の出所付きオブジェクトを作るため、上の表の最後の行で利用できます。生成エラーやファイルの欠落は観測のエラーとして表示します。
+Object パネルは `program.o` からセクション、シンボル、再配置情報を直接読み取ります。上の指定なら、機械語一覧や命令の位置表、出所の JSON を書き出す分の一時領域を節約できます。
 
-C ASM / LLVM ASM には Clang、QBE ASM には QBE を使います。Object の Sections / Symbols / Relocations は Tint* で読み取ります。対象プログラムは「実行」で動かします。
+`--emit` でオブジェクトを選べない版では、表の3行目で `emit-obj` を追加し、4行目で `observe` に `--object` を付けます。生成エラーやファイルの欠落は観測のエラーとして表示します。
+
+C ASM / LLVM ASM には Clang、QBE ASM には QBE を使います。対象プログラムは「実行」で動かします。
 
 `src/origins.ts`は生成コードにあるNodeIdとUTF-8バイト位置を読んで元のソースの該当部分を選択します。
 

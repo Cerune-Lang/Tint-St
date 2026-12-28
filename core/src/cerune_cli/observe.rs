@@ -9,14 +9,37 @@ use super::object::{describe_object, run_cerune_object};
 use super::process;
 use super::toolchain::{run_clang_asm, run_qbe_asm};
 
-fn advertises_emissions(help: &str) -> bool {
-    help.lines().any(|line| {
-        line.trim_start().starts_with("cerune observe ") && line.contains("--emit <name>")
-    })
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Outputs {
+    Individual,
+    Combined,
+    SelectableObject,
 }
 
-fn supports_emissions() -> Result<bool, String> {
-    static SUPPORT: OnceLock<bool> = OnceLock::new();
+fn advertised_outputs(help: &str) -> Outputs {
+    let mut lines = help.lines().map(str::trim);
+    let observe = lines.find(|line| line.starts_with("cerune observe "));
+
+    if !observe.is_some_and(|line| line.contains("--emit <name>")) {
+        return Outputs::Individual;
+    }
+
+    let names = lines.next()
+        .and_then(|line| line.strip_prefix("--emit:"))
+        .unwrap_or_default();
+
+    let has = |name: &str| names.split(|c: char| c == ',' || c.is_ascii_whitespace())
+        .any(|token| token == name);
+
+    if has("obj") && has("obj-origins") {
+        Outputs::SelectableObject
+    } else {
+        Outputs::Combined
+    }
+}
+
+fn supported_outputs() -> Result<Outputs, String> {
+    static SUPPORT: OnceLock<Outputs> = OnceLock::new();
 
     if let Some(&value) = SUPPORT.get() {
         return Ok(value);
@@ -30,7 +53,7 @@ fn supports_emissions() -> Result<bool, String> {
         return Err("failed to read Cerune help".to_owned());
     }
 
-    let supported = advertises_emissions(&String::from_utf8_lossy(&output.stdout));
+    let supported = advertised_outputs(&String::from_utf8_lossy(&output.stdout));
 
     Ok(*SUPPORT.get_or_init(|| supported))
 }
@@ -38,29 +61,35 @@ fn supports_emissions() -> Result<bool, String> {
 // The SSA panels always request --ssa. In the Native panels the user can
 // independently select pre-SSA instructions and whether to show origins.
 struct Plan {
-    combined: bool,
+    outputs: Outputs,
     native_ssa: bool,
     origins: bool,
 }
 
 impl Plan {
     fn assembly_file(&self) -> Option<&'static str> {
-        match (self.combined, self.native_ssa, self.origins) {
-            (true, true, true) => Some("program.ssa.origins.s"),
-            (true, true, false) => Some("program.s"),
-            (true, false, true) => Some("program.origins.s"),
-            _ => None,
+        match (self.outputs, self.native_ssa, self.origins) {
+            (Outputs::Individual, _, _) | (_, false, false) => None,
+            (_, true, true) => Some("program.ssa.origins.s"),
+            (_, true, false) => Some("program.s"),
+            (_, false, true) => Some("program.origins.s"),
         }
     }
 
-    fn includes_object(&self) -> bool {
-        self.combined && self.native_ssa && self.origins
+    // The bundle produces program.o from its final (SSA) instruction stream.
+    fn object_options(&self) -> &'static [&'static str] {
+        match (self.outputs, self.native_ssa, self.origins) {
+            (Outputs::SelectableObject, true, true) => &["--emit", "obj-origins"],
+            (Outputs::SelectableObject, true, false) => &["--emit", "obj"],
+            (Outputs::Combined, true, true) => &["--object"],
+            _ => &[],
+        }
     }
 
     fn options(&self) -> Vec<&'static str> {
         let mut args = vec!["--ssa", "--lir"];
 
-        if self.combined {
+        if self.outputs != Outputs::Individual {
             for name in ["c", "llvm", "qbe", "wat", "bytecode"] {
                 args.extend(["--emit", name]);
             }
@@ -69,9 +98,7 @@ impl Plan {
                 args.extend(["--emit", "asm"]);
             }
 
-            if self.includes_object() {
-                args.push("--object");
-            }
+            args.extend_from_slice(self.object_options());
         }
 
         args
@@ -80,7 +107,7 @@ impl Plan {
 
 pub fn observe(request: ObserveRequest) -> Result<Observation, String> {
     let plan = Plan {
-        combined: supports_emissions()?,
+        outputs: supported_outputs()?,
         native_ssa: request.native_ssa,
         origins: request.annotate_origins,
     };
@@ -134,7 +161,7 @@ fn read_observation(
         .map_err(|error| format!("failed to read {name}: {error}"));
 
     let generated = |name: &str, command: &str, flags: &[&str]| {
-        if plan.combined {
+        if plan.outputs != Outputs::Individual {
             read(name)
         } else {
             process::run_cerune_with_heap(command, source_path, flags, heap)
@@ -173,7 +200,7 @@ fn read_observation(
         process::run_cerune_with_heap("emit-asm", source_path, &flags, heap)?
     };
 
-    let object = if plan.includes_object() {
+    let object = if !plan.object_options().is_empty() {
         let bytes = fs::read(directory.join("program.o"))
             .map_err(|error| format!("failed to read program.o: {error}"))?;
 
@@ -216,38 +243,64 @@ fn read_observation(
 
 #[cfg(test)]
 mod tests {
-    use super::{advertises_emissions, Plan};
+    use super::{advertised_outputs, Outputs, Plan};
 
     #[test]
-    fn detects_the_observe_option_only_on_its_own_usage_line() {
-        assert!(advertises_emissions("  cerune observe <file> [--emit <name>]... --target <triple>"));
-        assert!(!advertises_emissions("cerune observe <file> [--ssa]\ncerune other --emit <name>"));
+    fn detects_emissions_only_for_observe_and_checks_both_object_names() {
+        let usage = "  cerune observe <file> [--emit <name>]... --target <triple>";
+
+        assert_eq!(
+            advertised_outputs("cerune observe <file> [--ssa]\ncerune other --emit <name>"),
+            Outputs::Individual,
+        );
+        assert_eq!(advertised_outputs(usage), Outputs::Combined);
+
+        for names in [
+            "asm", "obj", "obj-origins", "obj, obj-origins-extra",
+            "asm\ncerune other --emit <name>\n--emit: obj, obj-origins",
+        ] {
+            let help = format!("{usage}\n  --emit: {names}");
+
+            assert_eq!(advertised_outputs(&help), Outputs::Combined, "{names}");
+        }
+
+        let help = format!("{usage}\r\n  --emit: bytecode, c, llvm, qbe, wat, asm, obj, obj-origins (repeat for distinct outputs)\r\n");
+
+        assert_eq!(advertised_outputs(&help), Outputs::SelectableObject);
     }
 
     #[test]
     fn native_panels_use_only_the_matching_assembly_and_object() {
-        for (native_ssa, origins, file, object) in [
-            (false, false, None, false),
-            (false, true, Some("program.origins.s"), false),
-            (true, false, Some("program.s"), false),
-            (true, true, Some("program.ssa.origins.s"), true),
+        for (native_ssa, origins, file) in [
+            (false, false, None),
+            (false, true, Some("program.origins.s")),
+            (true, false, Some("program.s")),
+            (true, true, Some("program.ssa.origins.s")),
         ] {
-            let plan = Plan { combined: true, native_ssa, origins };
-            let args = plan.options();
+            for outputs in [Outputs::Combined, Outputs::SelectableObject] {
+                let plan = Plan { outputs, native_ssa, origins };
+                let args = plan.options();
+                let emits = |name: &str| args.windows(2).any(|pair| pair == ["--emit", name]);
+                let compact = native_ssa && outputs == Outputs::SelectableObject;
+                let full = native_ssa && origins && outputs == Outputs::Combined;
 
-            assert_eq!(plan.assembly_file(), file);
-            assert_eq!(args.contains(&"--object"), object);
-            assert_eq!(args.contains(&"asm"), native_ssa && !origins);
+                assert_eq!(plan.assembly_file(), file);
+                assert_eq!(emits("asm"), native_ssa && !origins);
+                assert_eq!(emits("obj"), compact && !origins);
+                assert_eq!(emits("obj-origins"), compact && origins);
+                assert_eq!(args.contains(&"--object"), full);
+                assert_eq!(!plan.object_options().is_empty(), compact || full);
 
-            for name in ["c", "llvm", "qbe", "wat", "bytecode"] {
-                assert!(args.windows(2).any(|pair| pair == ["--emit", name]));
+                for name in ["c", "llvm", "qbe", "wat", "bytecode"] {
+                    assert!(emits(name));
+                }
             }
 
-            let legacy = Plan { combined: false, ..plan };
+            let legacy = Plan { outputs: Outputs::Individual, native_ssa, origins };
 
             assert_eq!(legacy.options(), ["--ssa", "--lir"]);
             assert!(legacy.assembly_file().is_none());
-            assert!(!legacy.includes_object());
+            assert!(legacy.object_options().is_empty());
         }
     }
 }

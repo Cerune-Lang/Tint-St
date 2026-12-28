@@ -42,7 +42,9 @@ cargo test
 
 CI uses [setup-cerune](https://github.com/Cerune-Lang/setup-cerune) to test with release 0.12.0. To try a development build, change `PATH` and restart Tint*. When the `observe` line in `cerune --help` lists `--emit`, Tint* collects multiple outputs from one compilation.
 
-`observe_matches_individual_emissions` checks the text sent to the panels against individual commands for all eight combinations of Windows or Linux target, Native SSA, and origin annotations.
+When `observe` lists both `obj` and `obj-origins`, enabling Native SSA also collects `program.o` from the same compilation. Toggle origin annotations to include or omit origin symbols in the Object panel. See the [CLI command table (Japanese)](playground-architecture.md#cerune-cli).
+
+`observe_matches_individual_emissions` checks the text sent to the panels against individual commands for all eight combinations of Windows or Linux target, Native SSA, and origin annotations. On compilers that support object selection, it also checks the manifest for the matching LIR and assembly and the set of files saved.
 
 ## Clang and QBE
 
