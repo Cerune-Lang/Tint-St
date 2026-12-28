@@ -102,6 +102,12 @@ print(select(true));"#;
         "cerune-observation-v4"
     };
 
+    let selectable_object = help.lines().any(|line| {
+        let names: Vec<_> = line.split([',', ' ']).collect();
+
+        line.trim_start().starts_with("--emit:") && names.contains(&"obj") && names.contains(&"obj-origins")
+    });
+
     struct Source(std::path::PathBuf);
 
     impl Drop for Source {
@@ -182,6 +188,25 @@ print(select(true));"#;
                 assert_eq!(manifest["executed"], false, "{case}");
                 assert_eq!(manifest["string_heap_limit"], 512, "{case}");
                 assert_eq!(manifest["array_heap_limit"], 1024, "{case}");
+
+                if selectable_object {
+                    let files = manifest["artifacts"].as_object().unwrap();
+
+                    assert_eq!(files.contains_key("object"), native_ssa, "{case}");
+                    for key in ["machine", "object_map", "origins"] {
+                        assert!(!files.contains_key(key), "{case}: {key}");
+                    }
+
+                    if native_ssa {
+                        let assembly = if annotate_origins { "ssa_assembly" } else { "plain_assembly" };
+                        let name = if annotate_origins { "obj-origins" } else { "obj" };
+
+                        assert_eq!(files["object"], "program.o", "{case}");
+                        assert_eq!(manifest["object_assembly"], assembly, "{case}");
+                        assert_eq!(manifest["artifact_inputs"]["object"], "ssa_lir", "{case}");
+                        assert!(manifest["emissions"].as_array().unwrap().iter().any(|v| v == name), "{case}");
+                    }
+                }
 
                 for (stage, actual, expected) in [
                     ("IR", &view.ir, &ir),

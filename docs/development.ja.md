@@ -42,7 +42,9 @@ cargo test
 
 CI は [setup-cerune](https://github.com/Cerune-Lang/setup-cerune) で公開版 0.12.0 を入れて試験します。開発版を試すときは `PATH` を切り替え、Tint* を再起動してください。`cerune --help` の `observe` 行に `--emit` があると、複数の出力をまとめて取得します。
 
-`observe_matches_individual_emissions` は Windows・Linux 向け、Native SSA、出所表示を組み合わせた8通りで、画面に渡す内容を個別の生成結果と照合します。
+Native SSA をオンにすると、`observe` の出力一覧に `obj` と `obj-origins` がある版では、同じコンパイルから `program.o` も取得できます。出所表示を切り替えると、Object パネルに表示する出所シンボルの有無も変わります。[CLI の使い分け](playground-architecture.md#cerune-cli) を参照してください。
+
+`observe_matches_individual_emissions` は Windows・Linux 向け、Native SSA、出所表示を組み合わせた8通りで、画面に渡す内容を個別の生成結果と照合します。オブジェクトを選べる版では、生成元の LIR と ASM、保存したファイルの一覧もマニフェストで確かめます。
 
 ## ClangとQBE
 
