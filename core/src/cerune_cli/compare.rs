@@ -144,7 +144,7 @@ fn target_artifact(
         }
 
         CompareKind::CAsm => {
-            let c = process::run_cerune_with_heap("emit-c", source_path, &[], heap)?;
+            let c = process::run_cerune_with_heap("emit-c", source_path, &["--target", target_name], heap)?;
 
             run_clang_asm(&c, "c", "c", timestamp, target_name)
                 .or_else(|error| Ok(format!("C ASM unavailable:\n{error}")))

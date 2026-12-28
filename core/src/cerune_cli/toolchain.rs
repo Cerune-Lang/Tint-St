@@ -24,16 +24,23 @@ pub(super) fn run_qbe_asm(qbe: &str, timestamp: u128, target: Target) -> Result<
             .file_name()
             .ok_or_else(|| "invalid ASM temporary path".to_owned())?;
 
-        let output = Command::new("wsl")
+        let mut command = if cfg!(windows) {
+            let mut wsl = Command::new("wsl");
+            wsl.arg("qbe");
+            wsl
+        } else {
+            Command::new("qbe")
+        };
+
+        let output = command
             .current_dir(&temp_dir)
-            .arg("qbe")
             .arg("-t")
             .arg(target.qbe_target())
             .arg("-o")
             .arg(asm_name)
             .arg(qbe_name)
             .output()
-            .map_err(|error| format!("failed to start QBE through WSL: {error}"))?;
+            .map_err(|error| format!("failed to start QBE: {error}"))?;
 
         if !output.status.success() {
             let stderr = String::from_utf8_lossy(&output.stderr);

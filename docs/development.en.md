@@ -40,9 +40,15 @@ cargo test
 
 `cargo test -p tint-core --test cerune_cli_integration` uses Cerune CLI; relevant integration tests skip when it is unavailable.
 
+CI uses [setup-cerune](https://github.com/Cerune-Lang/setup-cerune) to test with release 0.12.0. To try a development build, change `PATH` and restart Tint*. When the `observe` line in `cerune --help` lists `--emit`, Tint* collects multiple outputs from one compilation.
+
+`observe_matches_individual_emissions` checks the text sent to the panels against individual commands for all eight combinations of Windows or Linux target, Native SSA, and origin annotations.
+
 ## Clang and QBE
 
 C ASM and LLVM ASM require `clang`; QBE ASM requires `qbe`. On Windows, QBE is invoked through WSL. Outputs requiring missing tools are shown as `unavailable`.
+
+Run `clang --version` in the environment that starts Tint*. Use a version that understands `ptr` in LLVM IR. We verified both C and LLVM assembly for a Linux target with Clang 18 on Ubuntu. On Linux, Tint* runs `qbe` directly from the same environment’s `PATH`.
 
 ## Local HTTP mode
 

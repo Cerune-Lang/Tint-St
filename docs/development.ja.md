@@ -40,9 +40,15 @@ cargo test
 
 `cargo test -p tint-core --test cerune_cli_integration`はCerune CLIを使います。CLIがない環境では対応する統合テストがスキップされます。
 
+CI は [setup-cerune](https://github.com/Cerune-Lang/setup-cerune) で公開版 0.12.0 を入れて試験します。開発版を試すときは `PATH` を切り替え、Tint* を再起動してください。`cerune --help` の `observe` 行に `--emit` があると、複数の出力をまとめて取得します。
+
+`observe_matches_individual_emissions` は Windows・Linux 向け、Native SSA、出所表示を組み合わせた8通りで、画面に渡す内容を個別の生成結果と照合します。
+
 ## ClangとQBE
 
 C ASMとLLVM ASMには `clang`、QBE ASMには `qbe` を使います。WindowsではWSL経由でQBEを起動します。未導入の場合、対応する出力は`unavailable`となります。
+
+`clang --version` で Tint* を起動する環境の Clang を確認してください。LLVM IR に含まれる `ptr` を読める版が必要です。Ubuntu で Clang 18 を使い、Linux 向けの C と LLVM IR の両方から ASM を表示できることを確認しました。Linux では `qbe` を同じ環境の `PATH` から直接起動します。
 
 ## ローカルHTTP版
 
