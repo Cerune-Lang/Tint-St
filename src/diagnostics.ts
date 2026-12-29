@@ -1,3 +1,4 @@
+import type { Text } from "@codemirror/state";
 import type { Diagnostic } from "./types";
 
 export interface DiagnosticRange {
@@ -5,48 +6,41 @@ export interface DiagnosticRange {
   to: number;
 }
 
-/**
- * 診断の 1 始まりの行・桁を、ソースの文字オフセット範囲へ変換します。
- * `lineLengths` は各行の改行を含まない長さです（CodeMirror の `doc.line(n).length` 相当）。
- */
+/** Cerune counts Unicode scalars from 1. CodeMirror offsets count UTF-16 units. */
 export function diagnosticOffsets(
   diagnostic: Pick<Diagnostic, "line" | "column">,
-  lineLengths: number[],
+  doc: Text,
 ): DiagnosticRange {
-  const lineCount = lineLengths.length;
+  const line = doc.line(Math.min(Math.max(diagnostic.line, 1), doc.lines));
+  let column = 1;
+  let from = line.from;
 
-  const lineIndex =
-    Math.min(
-      Math.max(diagnostic.line, 1),
-      Math.max(lineCount, 1),
-    ) - 1;
-
-  let offset = 0;
-
-  for (
-    let index = 0;
-    index < lineIndex;
-    index += 1
-  ) {
-    offset += lineLengths[index] + 1;
+  for (const scalar of line.text) {
+    if (column >= diagnostic.column) {
+      return { from, to: from + scalar.length };
+    }
+    from += scalar.length;
+    column += 1;
   }
 
-  const length = lineLengths[lineIndex] ?? 0;
+  return { from: line.to, to: line.to };
+}
 
-  const columnIndex = Math.min(
-    Math.max(diagnostic.column - 1, 0),
-    length,
-  );
+// CodeMirror ignores results for edited text, but saving under another name
+// keeps the same Text. Let an older request follow the latest check for that text.
+export function createDocumentCheck(
+  check: (text: string, path: string | null) => Promise<Diagnostic[]>,
+) {
+  const latest = new WeakMap<Text, Promise<Diagnostic[] | null>>();
 
-  const from = offset + columnIndex;
-
-  const to = Math.min(
-    from + 1,
-    offset + length,
-  );
-
-  return {
-    from,
-    to: Math.max(to, from),
+  return async (doc: Text, path: string | null) => {
+    let request = check(doc.toString(), path).catch(() => null);
+    latest.set(doc, request);
+    for (;;) {
+      const result = await request;
+      const current = latest.get(doc);
+      if (!current || current === request) return result;
+      request = current;
+    }
   };
 }
