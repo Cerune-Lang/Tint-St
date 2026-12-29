@@ -5,6 +5,12 @@ export function normalizePath(path: string): string {
     .toLowerCase();
 }
 
+// Cerune canonicalizes imported files. Desktop pickers return ordinary Windows paths.
+export function tabKey(path: string): string {
+  if (!/^(?:[a-z]:[\\/]|\\\\)/i.test(path)) return path;
+  return normalizePath(path.replace(/^\\\\\?\\UNC\\/i, "\\\\"));
+}
+
 export function directoryOf(path: string): string {
   const index = Math.max(
     path.lastIndexOf("/"),

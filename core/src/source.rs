@@ -17,13 +17,17 @@ pub fn rename_source(path: &str, new_name: &str) -> Result<String, String> {
 
     let old_path = std::path::PathBuf::from(path);
 
+    if !std::fs::symlink_metadata(&old_path).is_ok_and(|entry| entry.is_file()) {
+        return Err("Choose a regular source file to rename".to_owned());
+    }
+
     let parent = old_path
         .parent()
         .ok_or_else(|| "file has no parent directory".to_owned())?;
 
     let new_path = parent.join(new_name);
 
-    if new_path.exists() {
+    if std::fs::symlink_metadata(&new_path).is_ok() {
         return Err("a file with that name already exists".to_owned());
     }
 
@@ -54,6 +58,24 @@ mod tests {
         std::fs::create_dir_all(&directory).unwrap();
 
         directory
+    }
+
+    #[test]
+    fn refuses_to_rename_a_directory_or_replace_a_neighbor() {
+        let directory = temp_dir();
+        let source = directory.join("main.ceru");
+        let neighbor = directory.join("other.ceru");
+        std::fs::write(&source, "original").unwrap();
+        std::fs::write(&neighbor, "keep").unwrap();
+        let folder = directory.join("not-a-file.ceru");
+        std::fs::create_dir(&folder).unwrap();
+
+        assert!(rename_source(folder.to_str().unwrap(), "folder").is_err());
+        assert!(folder.is_dir());
+        assert!(rename_source(source.to_str().unwrap(), "other").is_err());
+        assert_eq!(std::fs::read_to_string(source).unwrap(), "original");
+        assert_eq!(std::fs::read_to_string(neighbor).unwrap(), "keep");
+        std::fs::remove_dir_all(directory).unwrap();
     }
 
     #[test]

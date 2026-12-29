@@ -9,6 +9,9 @@
     "core:default",
     "opener:default",
     "dialog:default",
-    "fs:default"
+    "core:window:allow-set-title",
+    "fs:allow-read-text-file",
+    "fs:allow-write-text-file",
+    "fs:deny-default"
   ]
 }

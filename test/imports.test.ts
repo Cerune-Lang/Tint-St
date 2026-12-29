@@ -4,8 +4,16 @@ import assert from "node:assert/strict";
 import {
   directoryOf,
   normalizePath,
+  tabKey,
   parseImports,
 } from "../src/imports";
+
+test("desktop dialog paths match canonical module paths and preserve Unix case", () => {
+  assert.equal(tabKey("\\\\?\\C:\\demo\\lib.ceru"), tabKey("C:/demo/lib.ceru"));
+  assert.equal(tabKey("\\\\?\\UNC\\server\\share\\a.ceru"), tabKey("\\\\server\\share\\a.ceru"));
+  assert.notEqual(tabKey("/tmp/A.ceru"), tabKey("/tmp/a.ceru"));
+  assert.notEqual(tabKey("A.ceru"), tabKey("a.ceru"));
+});
 
 test("normalizes windows extended paths", () => {
   assert.equal(

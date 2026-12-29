@@ -60,6 +60,7 @@ import {
 import {
   directoryOf,
   normalizePath,
+  tabKey,
   parseImports,
 } from "./imports";
 
@@ -138,7 +139,7 @@ const openFiles = new Map<string, OpenFile>();
 
 const outputNotices = outputs.notices;
 
-let untitledText = initialSource;
+let untitled: OpenFile = { path: "", name: "Untitled.ceru", text: initialSource };
 
 let loadedModules: ModuleFile[] | null = null;
 
@@ -886,11 +887,7 @@ function refreshFileTabs() {
   const entries: OpenFile[] = [];
 
   if (currentPath === null) {
-    entries.push({
-      path: "",
-      name: "Untitled.ceru",
-      text: "",
-    });
+    entries.push(untitled);
   }
 
   for (const file of openFiles.values()) {
@@ -960,7 +957,7 @@ function switchToFile(key: string) {
   }
 
   if (currentKey === "") {
-    untitledText = sourceText();
+    untitled.text = sourceText();
   } else {
     const file = openFiles.get(currentKey);
 
@@ -972,7 +969,7 @@ function switchToFile(key: string) {
   if (key === "") {
     currentPath = null;
 
-    setEditorText(untitledText);
+    setEditorText(untitled.text);
 
     void updateFileName(null);
   } else {
@@ -1009,7 +1006,7 @@ function closeFile(key: string) {
     } else {
       currentPath = null;
 
-      setEditorText(untitledText);
+      setEditorText(untitled.text);
 
       void updateFileName(null);
     }
@@ -1018,7 +1015,20 @@ function closeFile(key: string) {
   refreshFileTabs();
 }
 
+function openPath(path: string) {
+  const key = tabKey(path);
+  for (const open of openFiles.keys()) {
+    if (tabKey(open) === key) return open;
+  }
+}
+
 function openModule(module: ModuleFile) {
+  const existing = openPath(module.name);
+  if (existing) {
+    switchToFile(existing);
+    return;
+  }
+  if (savingPaths.has(tabKey(module.name))) return;
   openFiles.set(module.name, {
     path: module.name,
     name: fileNameFromPath(module.name),
@@ -1191,59 +1201,94 @@ async function runLoadModules() {
   }
 }
 
+const savingPaths = new Set<string>();
+
 async function openFile() {
-  const path = await host.openSource();
-
-  if (!path) {
-    return;
-  }
-
-  const source = await host.readText(path);
-
-  openFiles.set(path, {
-    path,
-    name: fileNameFromPath(path),
-    text: source,
-  });
-
-  if ((currentPath ?? "") === path) {
-    setEditorText(source);
-  } else {
+  try {
+    const picked = await host.openSource();
+    if (!picked) return;
+    const { path } = picked;
+    const existing = openPath(path);
+    if (existing) {
+      switchToFile(existing);
+      setStatus("A tab with this name is already open");
+      return;
+    }
+    if (savingPaths.has(tabKey(path))) {
+      setStatus("Save in progress", "working");
+      return;
+    }
+    openFiles.set(path, { ...picked, name: fileNameFromPath(path) });
     switchToFile(path);
+    setStatus("Opened");
+  } catch {
+    setStatus("Open failed", "error");
   }
-
-  setStatus("Opened");
 }
 
-async function saveFile() {
-  let path = currentPath;
+const writing = new WeakSet<OpenFile>();
 
-  if (!path) {
-    path = await host.saveSource(null);
+function currentFile() {
+  return currentPath === null ? untitled : openFiles.get(currentPath);
+}
+
+// A file may be in the background, closed, or reopened under the same name.
+function stillOpen(file: OpenFile): boolean {
+  return file.path === "" ? file === untitled : openFiles.get(file.path) === file;
+}
+
+async function finishFileChange(file: OpenFile, path: string, message: string) {
+  if (!stillOpen(file)) return;
+  const selected = currentFile() === file;
+  if (file.path !== path) {
+    if (openFiles.has(path)) return;
+    if (file === untitled) {
+      untitled = { path: "", name: "Untitled.ceru", text: initialSource };
+    } else {
+      openFiles.delete(file.path);
+    }
+    file.path = path;
+    file.name = fileNameFromPath(path);
+    openFiles.set(path, file);
+    if (selected) setSavedPath(path);
+    refreshFileTabs();
   }
+  if (selected) await updateFileName(path);
+  if (currentFile() === file) setStatus(message);
+}
 
-  if (!path) {
-    return;
+async function saveFile(saveAs = false) {
+  const file = currentFile();
+  if (!file || writing.has(file)) return;
+  const text = sourceText();
+  writing.add(file);
+  try {
+    const destination = !saveAs && file.write
+      ? { path: file.path, write: file.write }
+      : await host.saveSource(file.path || file.name);
+    if (!destination || !stillOpen(file)) return;
+    const { path, write } = destination;
+    const key = tabKey(path);
+    const existing = openPath(path);
+    if (savingPaths.has(key) || (existing && existing !== file.path)) {
+      if (currentFile() === file) setStatus("Destination already open", "error");
+      return;
+    }
+    savingPaths.add(key);
+    try {
+      await write(text);
+    } finally {
+      savingPaths.delete(key);
+    }
+    file.write = write;
+    const changed = (currentFile() === file ? sourceText() : file.text) !== text;
+    await finishFileChange(file, path,
+      changed ? "Saved earlier version. New edits remain." : saveAs ? "Saved As" : "Saved");
+  } catch {
+    if (currentFile() === file) setStatus("Save failed", "error");
+  } finally {
+    writing.delete(file);
   }
-
-  await host.writeText(
-    path,
-    sourceText(),
-  );
-
-  setSavedPath(path);
-
-  openFiles.set(path, {
-    path,
-    name: fileNameFromPath(path),
-    text: sourceText(),
-  });
-
-  await updateFileName(path);
-
-  refreshFileTabs();
-
-  setStatus("Saved");
 }
 
 async function runExecution() {
@@ -1356,11 +1401,10 @@ async function emit() {
 
   // Ctrl+Enter may request Emit while a Run tab is visible.
   const pending = outputs.begin("ir");
-  showOutput(tab);
-  setStatus(
-    "Generating…",
-    "working",
-  );
+  if (activeGroup !== "execution") {
+    showOutput(tab);
+    setStatus("Generating…", "working");
+  }
 
   try {
     const result =
@@ -1376,11 +1420,15 @@ async function emit() {
     if (!pending.accept(result)) return;
     if (activeGroup === "pipeline" || activeGroup === "backends") {
       showOutput(activeOutput);
-    } else if (activeOutput === tab) {
+    } else if (activeOutput === tab && !outputNotices.has(tab)) {
       setStatus("Generated");
     }
   } catch (error) {
     if (!pending.current() || activeOutput !== tab) {
+      return;
+    }
+    if (activeGroup === "execution") {
+      if (!outputNotices.has(tab)) setStatus("Generation failed", "error");
       return;
     }
 
@@ -1504,6 +1552,9 @@ async function refreshSnapshots() {
     )
   ) {
     select.value = previous;
+  } else if (previous) {
+    // Saving may evict the oldest entry while its diff is still displayed.
+    showOutput(activeOutput);
   }
 
   updateSnapshotActions();
@@ -1629,41 +1680,6 @@ async function deleteSelectedSnapshot() {
   }
 }
 
-async function saveAsFile() {
-  const path = await host.saveSource(
-    currentPath ?? "Untitled.ceru",
-  );
-
-  if (!path) {
-    return;
-  }
-
-  await host.writeText(
-    path,
-    sourceText(),
-  );
-
-  const previous = currentPath;
-
-  setSavedPath(path);
-
-  if (previous && previous !== path) {
-    openFiles.delete(previous);
-  }
-
-  openFiles.set(path, {
-    path,
-    name: fileNameFromPath(path),
-    text: sourceText(),
-  });
-
-  await updateFileName(path);
-
-  refreshFileTabs();
-
-  setStatus("Saved As");
-}
-
 function fileNameFromPath(
   path: string,
 ): string {
@@ -1684,6 +1700,8 @@ async function updateFileName(
   if (!element) {
     return;
   }
+
+  element.disabled = !canRenameCurrentFile();
 
   if (!path) {
     element.textContent =
@@ -1870,8 +1888,17 @@ const editorTheme =
     },
   });
 
+let renameAvailable = false;
+
+function canRenameCurrentFile() {
+  // A browser file name alone cannot identify a file on the HTTP server.
+  if (!renameAvailable || !currentPath) return false;
+  const picked = Boolean(currentFile()?.write);
+  return environment.kind === "tauri" ? picked : environment.kind === "http" && !picked;
+}
+
 async function renameCurrentFile() {
-  if (!currentPath) {
+  if (!canRenameCurrentFile() || !currentPath) {
     return;
   }
 
@@ -1903,40 +1930,18 @@ async function renameCurrentFile() {
     return;
   }
 
+  const file = currentFile();
+  if (!file || writing.has(file)) return;
+  writing.add(file);
   try {
-    const newPath =
-      await backend.renameSource(
-        currentPath,
-        newName,
-      );
-
-    const oldPath = currentPath;
-
-    setSavedPath(newPath);
-
-    if (openFiles.has(oldPath)) {
-      openFiles.delete(oldPath);
-
-      openFiles.set(newPath, {
-        path: newPath,
-        name: fileNameFromPath(newPath),
-        text: sourceText(),
-      });
-    }
-
-    await updateFileName(newPath);
-
-    refreshFileTabs();
-
-    setStatus("Renamed");
-  } catch (error) {
-    setStatus(
-      "Rename error",
-      "error",
-    );
-
-    outputElement().textContent =
-      String(error);
+    const newPath = await backend.renameSource(file.path, newName);
+    // A picker grants access to the old path. Ask for the new path on the next save.
+    file.write = undefined;
+    await finishFileChange(file, newPath, "Renamed");
+  } catch {
+    if (currentFile() === file) setStatus("Rename error", "error");
+  } finally {
+    writing.delete(file);
   }
 }
 
@@ -2169,7 +2174,8 @@ function applyCapabilities(
     );
 
   if (fileName) {
-    fileName.disabled = !capabilities.rename;
+    renameAvailable = capabilities.rename;
+    fileName.disabled = !canRenameCurrentFile();
   }
 
   document
@@ -2370,7 +2376,7 @@ window.addEventListener(
           event.stopPropagation();
 
           if (event.shiftKey) {
-            void saveAsFile();
+            void saveFile(true);
           } else {
             void saveFile();
           }

@@ -1,4 +1,4 @@
-import type { TintHost } from "./host";
+import type { SourceTarget, TintHost } from "./host";
 
 interface OpenFilePickerOptions {
   multiple?: boolean;
@@ -67,13 +67,18 @@ function pickWithInput(): Promise<File | null> {
       resolve(file);
     });
 
+    input.addEventListener("cancel", () => {
+      input.remove();
+      resolve(null);
+    });
+
     document.body.appendChild(input);
 
     input.click();
   });
 }
 
-function download(name: string, text: string) {
+async function download(name: string, text: string) {
   const blob = new Blob([text], {
     type: "text/plain",
   });
@@ -90,126 +95,48 @@ function download(name: string, text: string) {
   URL.revokeObjectURL(url);
 }
 
-/**
- * ブラウザ用のホスト実装です。
- *
- * File System Access API が使える場合は読み書きをそのまま行い、使えない
- * ブラウザではファイル選択とダウンロードにフォールバックします。パスは
- * 実ファイルシステムのパスではなく、ファイル名をキーにした論理パスです。
- */
+// Each picker result owns its writer. Two directories may contain the same name.
+function target(handle: FileHandleLike): SourceTarget {
+  return {
+    path: handle.name,
+    async write(text) {
+      const writable = await handle.createWritable();
+      await writable.write(text);
+      await writable.close();
+    },
+  };
+}
+
 export function createWebHost(): TintHost {
-  const handles = new Map<string, FileHandleLike>();
-  const contents = new Map<string, string>();
-
-  async function readText(path: string): Promise<string> {
-    const handle = handles.get(path);
-
-    if (handle) {
-      const file = await handle.getFile();
-
-      const text = await file.text();
-
-      contents.set(path, text);
-
-      return text;
-    }
-
-    const cached = contents.get(path);
-
-    if (cached !== undefined) {
-      return cached;
-    }
-
-    throw new Error(`unknown file: ${path}`);
-  }
-
   return {
     async openSource() {
       const picker = window as unknown as PickerWindow;
-
-      if (picker.showOpenFilePicker) {
-        try {
-          const [handle] =
-            await picker.showOpenFilePicker({
-              multiple: false,
-              types: CERUNE_TYPES,
-            });
-
-          if (!handle) {
-            return null;
-          }
-
-          handles.set(handle.name, handle);
-
-          return handle.name;
-        } catch (error) {
-          if (isAbort(error)) {
-            return null;
-          }
-
-          throw error;
-        }
+      if (!picker.showOpenFilePicker) {
+        const file = await pickWithInput();
+        return file ? { path: file.name, text: await file.text(), write: (text) => download(file.name, text) } : null;
       }
-
-      const file = await pickWithInput();
-
-      if (!file) {
-        return null;
+      try {
+        const [handle] = await picker.showOpenFilePicker({ multiple: false, types: CERUNE_TYPES });
+        if (!handle) return null;
+        return { ...target(handle), text: await (await handle.getFile()).text() };
+      } catch (error) {
+        if (isAbort(error)) return null;
+        throw error;
       }
-
-      contents.set(file.name, await file.text());
-
-      return file.name;
     },
 
     async saveSource(defaultPath) {
       const picker = window as unknown as PickerWindow;
-
-      if (picker.showSaveFilePicker) {
-        try {
-          const handle =
-            await picker.showSaveFilePicker({
-              suggestedName:
-                defaultPath ?? "Untitled.ceru",
-
-              types: CERUNE_TYPES,
-            });
-
-          handles.set(handle.name, handle);
-
-          return handle.name;
-        } catch (error) {
-          if (isAbort(error)) {
-            return null;
-          }
-
-          throw error;
-        }
+      const suggestedName = defaultPath?.split(/[\\/]/).pop() || "Untitled.ceru";
+      if (!picker.showSaveFilePicker) {
+        return { path: suggestedName, write: (text) => download(suggestedName, text) };
       }
-
-      return defaultPath ?? "Untitled.ceru";
-    },
-
-    readText,
-
-    async writeText(path, text) {
-      const handle = handles.get(path);
-
-      if (handle) {
-        const writable =
-          await handle.createWritable();
-
-        await writable.write(text);
-        await writable.close();
-
-        contents.set(path, text);
-
-        return;
+      try {
+        return target(await picker.showSaveFilePicker({ suggestedName, types: CERUNE_TYPES }));
+      } catch (error) {
+        if (isAbort(error)) return null;
+        throw error;
       }
-
-      contents.set(path, text);
-
-      download(path, text);
     },
 
     async setTitle(title) {

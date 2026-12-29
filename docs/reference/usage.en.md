@@ -22,7 +22,15 @@
 
 When you edit a program, Tint* underlines the first character Cerune points to. In `print("青🌙");print(missing);` placing the cursor just before the underlined `m` displays `1:19`. Columns start at 1 and count Unicode scalars. The 🌙 occupies one column, while a base letter followed by a combining mark occupies two.
 
-Tint* checks the document again after its first save, Save As or a rename. The new location can change which file a relative import refers to on desktop or local HTTP.
+Save writes the text from the moment you pressed the key. You can keep typing or switch tabs during the write. Save again to include later edits. Opening a file that already has a tab selects that tab and keeps its edits.
+
+| Where you work | Saving and relative imports |
+| --- | --- |
+| Desktop | Choose a file in Open or Save. The next save after a rename asks you to confirm the new path. Relative imports start in the source folder. |
+| Browser | The picker supplies a file name. Close a same-named tab before opening a file from another folder. Use Save As to choose another destination. Browsers without a writable picker download a copy. |
+| Browser with local HTTP | For a file chosen in the browser, the server resolves relative imports from its working directory. The browser file name alone cannot identify a server file for renaming. |
+
+Tint* checks the document again after its first save, Save As or a rename. When you open an imported module from Modules, choose its destination on the first save.
 
 ## When a run stops early
 

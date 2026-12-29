@@ -92,7 +92,7 @@ export function createTauriHost(): TintHost {
         return null;
       }
 
-      return path;
+      return { path, text: await readTextFile(path), write: (text) => writeTextFile(path, text) };
     },
 
     async saveSource(defaultPath) {
@@ -112,15 +112,12 @@ export function createTauriHost(): TintHost {
         return null;
       }
 
-      return path;
+      return { path, write: (text) => writeTextFile(path, text) };
     },
 
-    readText: readTextFile,
-
-    writeText: writeTextFile,
-
     async setTitle(title) {
-      await getCurrentWindow().setTitle(title);
+      // A title update may fail after the file has already been saved.
+      await getCurrentWindow().setTitle(title).catch(() => undefined);
     },
   };
 }
