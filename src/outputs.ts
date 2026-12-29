@@ -5,6 +5,16 @@ import type { OutputKind } from "./types";
 type OutputValues = Partial<Record<OutputKind, string>>;
 type Notice = { state: "working" | "error"; status: string; detail?: string };
 
+export function escapeOutput(text: string): string {
+  // JSON leaves some line breaks and bidirectional controls unescaped.
+  return JSON.stringify(text).replace(/[\u007f-\u009f\u2028\u2029\p{Bidi_Control}]/gu,
+    (control) => "\\u" + control.charCodeAt(0).toString(16).padStart(4, "0"));
+}
+
+export function outputBytes(text: string): number {
+  return new TextEncoder().encode(text).byteLength;
+}
+
 // One Emit request produces all pipeline and backend tabs together.
 function owner(kind: OutputKind) {
   const group = groupForOutput(kind);
