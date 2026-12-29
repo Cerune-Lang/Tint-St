@@ -28,7 +28,11 @@ Tint* checks the document again after its first save, Save As or a rename. The n
 
 On desktop and local HTTP, the selected execution tab shows output up to the stop (`[stdout]`), diagnostics (`[stderr]`), then exit status. Tint* omits empty streams and preserves the order within each stream.
 
-Run and Compare keep their progress and results on the tab where you started them, even if you switch tabs. Failures stay in their tabs. Snapshots include output from successful runs.
+Run and Compare keep their progress and results on the tab where you started them, even if you switch tabs. Failures stay in their tabs. Snapshots include successful runs even when the program prints nothing.
+
+Editing the source or changing its path clears the results. Late replies from the previous source are discarded. Changing a heap limit clears execution, generated code and comparisons. Changing the target clears generated code. Word wrap keeps the current results.
+
+History compares the selected tab. `No saved output` means that a previous snapshot has no entry for that tab. `No current output` means you need to run, emit or compare again.
 
 ## Shortcuts
 
