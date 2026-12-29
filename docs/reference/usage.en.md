@@ -20,6 +20,10 @@
 | Modules | Browse imported Cerune files |
 | Snapshot / History | Save outputs and compare them against current results |
 
+When you edit a program, Tint* underlines the first character Cerune points to. In `print("青🌙");print(missing);` the underline starts at `m` in column 19. Cerune counts 🌙 as one Unicode scalar.
+
+Tint* checks the document again after its first save, Save As or a rename. The new location can change which file a relative import refers to on desktop or local HTTP.
+
 ## When a run stops early
 
 On desktop and local HTTP, the selected execution tab shows output up to the stop (`[stdout]`), diagnostics (`[stderr]`), then exit status. Tint* omits empty streams and preserves the order within each stream.

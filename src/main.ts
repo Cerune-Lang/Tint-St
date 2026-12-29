@@ -4,10 +4,12 @@ import {
 
 import {
   Compartment,
+  StateEffect,
   type EditorState,
 } from "@codemirror/state";
 
 import {
+  forceLinting,
   lintGutter,
   linter,
 } from "@codemirror/lint";
@@ -60,7 +62,7 @@ import {
   parseImports,
 } from "./imports";
 
-import { diagnosticOffsets } from "./diagnostics";
+import { createDocumentCheck, diagnosticOffsets } from "./diagnostics";
 
 import {
   readSettings,
@@ -78,7 +80,6 @@ import {
 } from "./capabilities";
 
 import type {
-  Diagnostic,
   ModuleFile,
   OpenFile,
   OutputKind,
@@ -894,6 +895,11 @@ function bindSettingsPersistence() {
 }
 
 function setEditorText(text: string) {
+  // Switching between empty tabs keeps Text.empty and emits no document change.
+  if (sourceView?.state.doc.length === 0 && text.length === 0) {
+    refreshSourcePath();
+    return;
+  }
   sourceView?.dispatch({
     changes: {
       from: 0,
@@ -1258,7 +1264,7 @@ async function saveFile() {
     sourceText(),
   );
 
-  currentPath = path;
+  setSavedPath(path);
 
   openFiles.set(path, {
     path,
@@ -1667,7 +1673,7 @@ async function saveAsFile() {
 
   const previous = currentPath;
 
-  currentPath = path;
+  setSavedPath(path);
 
   if (previous && previous !== path) {
     openFiles.delete(previous);
@@ -1728,38 +1734,34 @@ async function updateFileName(
   await host.setTitle(`Tint* — ${name}`);
 }
 
+// Relative imports can resolve differently after Save As even if the text is identical.
+const pathChanged = StateEffect.define<null>();
+
+function setSavedPath(path: string) {
+  if (path === currentPath) return;
+  currentPath = path;
+  refreshSourcePath();
+}
+
+function refreshSourcePath() {
+  if (sourceView) {
+    sourceView.dispatch({ effects: pathChanged.of(null) });
+    forceLinting(sourceView);
+  }
+}
+
+const checkDocument = createDocumentCheck((text, path) => backend.check(text, path));
+
 const ceruneLinter = linter(
   async (view) => {
-    const source =
-      view.state.doc.toString();
-
-    let diagnostics: Diagnostic[] = [];
-
-    try {
-      diagnostics = await backend.check(
-        source,
-        currentPath,
-      );
-    } catch {
-      setDiagnosticStatus(null);
-      return [];
-    }
-
-    setDiagnosticStatus(diagnostics.length);
-
     const doc = view.state.doc;
-
-    const lineLengths: number[] = [];
-
-    for (let line = 1; line <= doc.lines; line += 1) {
-      lineLengths.push(doc.line(line).length);
-    }
+    const diagnostics = await checkDocument(doc, currentPath);
+    if (view.state.doc !== doc) return [];
+    setDiagnosticStatus(diagnostics?.length ?? null);
+    if (!diagnostics) return [];
 
     return diagnostics.map((diagnostic) => {
-      const { from, to } = diagnosticOffsets(
-        diagnostic,
-        lineLengths,
-      );
+      const { from, to } = diagnosticOffsets(diagnostic, doc);
 
       return {
         from,
@@ -1769,7 +1771,11 @@ const ceruneLinter = linter(
       };
     });
   },
-  { delay: 500 },
+  {
+    delay: 500,
+    needsRefresh: (update) =>
+      update.transactions.some((tr) => tr.effects.some((effect) => effect.is(pathChanged))),
+  },
 );
 
 const wrapCompartment = new Compartment();
@@ -1938,7 +1944,7 @@ async function renameCurrentFile() {
 
     const oldPath = currentPath;
 
-    currentPath = newPath;
+    setSavedPath(newPath);
 
     if (openFiles.has(oldPath)) {
       openFiles.delete(oldPath);
