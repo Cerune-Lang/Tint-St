@@ -32,6 +32,20 @@ Save writes the text from the moment you pressed the key. You can keep typing or
 
 Tint* checks the document again after its first save, Save As or a rename. When you open an imported module from Modules, choose its destination on the first save.
 
+## Check line endings and empty output
+
+Select **VM** under **Execution** and use **Run** to try each example separately. After a successful run, Tint* shows the UTF-8 byte count of the returned text. Toggle **Escapes** to switch between plain text and a single-line JSON string without running the program again.
+
+| Code | Escapes view | Bytes |
+| --- | --- | ---: |
+| `print("青\r\n\0");` | `"青\r\n\u0000\n"` | 7 |
+| `print("");` | `"\n"` | 1 |
+| `n: i64 = 0;` | `""` | 0 |
+
+The character `青` takes three bytes. CR (`\r`), LF (`\n`) and NUL (`\u0000`) take one byte each. `print` adds a final LF.
+
+**Snapshot** saves the original text in either view. Failed runs and **History** diffs keep their usual formatting when you toggle **Escapes**.
+
 ## When a run stops early
 
 On desktop and local HTTP, the selected execution tab shows output up to the stop (`[stdout]`), diagnostics (`[stderr]`), then exit status. Tint* omits empty streams and preserves the order within each stream.
