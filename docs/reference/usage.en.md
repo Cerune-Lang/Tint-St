@@ -20,7 +20,7 @@
 | Modules | Browse imported Cerune files |
 | Snapshot / History | Save outputs and compare them against current results |
 
-When you edit a program, Tint* underlines the first character Cerune points to. In `print("青🌙");print(missing);` the underline starts at `m` in column 19. Cerune counts 🌙 as one Unicode scalar.
+When you edit a program, Tint* underlines the first character Cerune points to. In `print("青🌙");print(missing);` placing the cursor just before the underlined `m` displays `1:19`. Columns start at 1 and count Unicode scalars. The 🌙 occupies one column, while a base letter followed by a combining mark occupies two.
 
 Tint* checks the document again after its first save, Save As or a rename. The new location can change which file a relative import refers to on desktop or local HTTP.
 

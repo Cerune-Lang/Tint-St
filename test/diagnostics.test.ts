@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import { Text } from "@codemirror/state";
-import { createDocumentCheck, diagnosticOffsets } from "../src/diagnostics";
+import { createDocumentCheck, cursorLocation, diagnosticOffsets } from "../src/diagnostics";
 
 const sample = Text.of(["0123456789", "abcde", "xyz"]);
 
@@ -107,6 +107,23 @@ test("a diagnostic after a non-BMP character points to the identifier", () => {
   const range = diagnosticOffsets({ line: 1, column: 19 }, doc);
   assert.deepEqual(range, { from: 19, to: 20 });
   assert.equal(doc.sliceString(range.from, range.to), "m");
+  assert.deepEqual(cursorLocation(doc, range.from), { line: 1, column: 19 });
+});
+
+test("cursor and diagnostic columns agree at each scalar and line end", () => {
+  const doc = Text.of(["🌙🌙", "", "\t青e\u0301🌙x"]);
+  for (let line = 1; line <= doc.lines; line++) {
+    const text = doc.line(line);
+    let head = text.from;
+    let column = 1;
+    for (const char of [...text.text, ""]) {
+      const position = cursorLocation(doc, head);
+      assert.deepEqual(position, { line, column });
+      assert.equal(diagnosticOffsets(position, doc).from, head);
+      head += char.length;
+      column++;
+    }
+  }
 });
 
 test("covers the complete surrogate pair and stops at the line end", () => {

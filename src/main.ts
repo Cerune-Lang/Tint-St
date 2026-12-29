@@ -62,7 +62,7 @@ import {
   parseImports,
 } from "./imports";
 
-import { createDocumentCheck, diagnosticOffsets } from "./diagnostics";
+import { createDocumentCheck, cursorLocation, diagnosticOffsets } from "./diagnostics";
 
 import {
   readSettings,
@@ -1811,12 +1811,8 @@ function updateCursorPosition(
     return;
   }
 
-  const head = state.selection.main.head;
-
-  const line = state.doc.lineAt(head);
-
-  element.textContent =
-    `${line.number}:${head - line.from + 1}`;
+  const { line, column } = cursorLocation(state.doc, state.selection.main.head);
+  element.textContent = `${line}:${column}`;
 }
 
 function goToLine() {
