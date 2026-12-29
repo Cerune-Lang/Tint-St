@@ -5,6 +5,7 @@ use std::sync::Mutex;
 use serde::Serialize;
 
 use tauri::Manager;
+use tauri_plugin_fs::FsExt;
 
 use interface::{
     CheckRequest, CompareKind, CompareRequest, Diagnostic, ExecuteRequest, ExecutionPath,
@@ -48,7 +49,10 @@ fn start_server() -> Option<ServerInfo> {
 }
 
 #[tauri::command]
-fn rename_source(path: String, new_name: String) -> Result<String, String> {
+fn rename_source(app: tauri::AppHandle, path: String, new_name: String) -> Result<String, String> {
+    if !app.fs_scope().is_allowed(&path) {
+        return Err("Choose this file in the Open or Save dialog before renaming it".to_owned());
+    }
     tint_core::source::rename_source(&path, &new_name)
 }
 

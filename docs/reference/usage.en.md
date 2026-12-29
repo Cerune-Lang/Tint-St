@@ -22,13 +22,25 @@
 
 When you edit a program, Tint* underlines the first character Cerune points to. In `print("青🌙");print(missing);` placing the cursor just before the underlined `m` displays `1:19`. Columns start at 1 and count Unicode scalars. The 🌙 occupies one column, while a base letter followed by a combining mark occupies two.
 
-Tint* checks the document again after its first save, Save As or a rename. The new location can change which file a relative import refers to on desktop or local HTTP.
+Save writes the text from the moment you pressed the key. You can keep typing or switch tabs during the write. Save again to include later edits. Opening a file that already has a tab selects that tab and keeps its edits.
+
+| Where you work | Saving and relative imports |
+| --- | --- |
+| Desktop | Choose a file in Open or Save. The next save after a rename asks you to confirm the new path. Relative imports start in the source folder. |
+| Browser | The picker supplies a file name. Close a same-named tab before opening a file from another folder. Use Save As to choose another destination. Browsers without a writable picker download a copy. |
+| Browser with local HTTP | For a file chosen in the browser, the server resolves relative imports from its working directory. The browser file name alone cannot identify a server file for renaming. |
+
+Tint* checks the document again after its first save, Save As or a rename. When you open an imported module from Modules, choose its destination on the first save.
 
 ## When a run stops early
 
 On desktop and local HTTP, the selected execution tab shows output up to the stop (`[stdout]`), diagnostics (`[stderr]`), then exit status. Tint* omits empty streams and preserves the order within each stream.
 
-Run and Compare keep their progress and results on the tab where you started them, even if you switch tabs. Failures stay in their tabs. Snapshots include output from successful runs.
+Run and Compare keep their progress and results on the tab where you started them, even if you switch tabs. Failures stay in their tabs. Snapshots include successful runs even when the program prints nothing.
+
+Editing the source or changing its path clears the results. Late replies from the previous source are discarded. Changing a heap limit clears execution, generated code and comparisons. Changing the target clears generated code. Word wrap keeps the current results.
+
+History compares the selected tab. `No saved output` means that a previous snapshot has no entry for that tab. `No current output` means you need to run, emit or compare again.
 
 ## Shortcuts
 

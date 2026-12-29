@@ -107,6 +107,7 @@ export interface ModuleFile {
 
 export interface OpenFile {
   path: string;
+  write?: (text: string) => Promise<void>;
   name: string;
   text: string;
 }
