@@ -222,6 +222,7 @@ button {
 
 .tab-groups {
   display: flex;
+  overflow-x: auto;
   align-items: center;
   gap: 4px;
 
@@ -397,6 +398,27 @@ button {
   flex-wrap: nowrap;
 }
 
+.tabs:has(#output-inspection:not([hidden])) {
+  flex-wrap: wrap;
+}
+
+.tab[data-group="execution"] {
+  min-height: 32px;
+}
+
+#output-inspection:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  min-height: 28px;
+
+  white-space: nowrap;
+  color: #526f82;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
 .tab {
   align-self: stretch;
 
@@ -448,6 +470,7 @@ button {
 /* Generated output */
 
 #output {
+  grid-row: -2 / -1;
   margin: 0;
 
   min-width: 0;
@@ -701,6 +724,20 @@ button {
   .workspace {
     grid-template-columns: 1fr;
     grid-template-rows: 1fr 1fr;
+  }
+}
+
+@media (max-width: 360px) {
+  .observation-header {
+    flex-wrap: wrap;
+  }
+
+  .tab[data-group="execution"] {
+    padding-inline: 8px;
+  }
+
+  #output {
+    padding-block: 4px;
   }
 }
 

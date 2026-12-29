@@ -23,7 +23,7 @@ import {
   createTauriHost,
 } from "./backend-tauri";
 
-import { Outputs } from "./outputs";
+import { escapeOutput, outputBytes, Outputs } from "./outputs";
 import { createHttpBackend } from "./backend-http";
 
 import { createDeferredWasmBackend } from "./backend-wasm";
@@ -112,6 +112,9 @@ const host: TintHost =
     : createWebHost();
 
 const outputs = new Outputs();
+const inspection = document.querySelector<HTMLElement>("#output-inspection")!;
+const byteCount = document.querySelector<HTMLElement>("#output-bytes")!;
+const escapes = document.querySelector<HTMLInputElement>("#escape-output-toggle")!;
 let viewVersion = 0;
 
 function resetOutputs() {
@@ -438,10 +441,20 @@ function jumpToOrigin(element: HTMLElement) {
   sourceView.focus();
 }
 
+// Display the string returned by the backend. Snapshots and comparisons
+// keep reading the original string from Outputs.
+function displayExecution(text: string) {
+  currentOriginLines = [];
+  outputElement().textContent = escapes.checked
+    ? escapeOutput(text)
+    : text || "Completed without output.";
+}
+
 function showNotice(
   label: string,
   group: OutputGroup,
 ) {
+  inspection.hidden = true;
   currentOriginLines = [];
 
   outputElement().textContent =
@@ -473,6 +486,7 @@ function showOutput(
 
   viewVersion++;
   activeOutput = kind;
+  inspection.hidden = true;
 
   document
     .querySelectorAll<HTMLButtonElement>(
@@ -502,7 +516,14 @@ function showOutput(
 
   const text = outputs.read(kind);
   if (text !== undefined) {
-    renderOutput(kind, text === "" && executionPathForOutput(kind) ? "Completed without output." : text);
+    if (executionPathForOutput(kind)) {
+      const bytes = outputBytes(text);
+      byteCount.textContent = `${bytes} ${bytes === 1 ? "byte" : "bytes"} · UTF-8`;
+      inspection.hidden = false;
+      displayExecution(text);
+    } else {
+      renderOutput(kind, text);
+    }
     return;
   }
 
@@ -1638,11 +1659,13 @@ async function showSnapshotDiff(id: string) {
     });
     if (!current()) return;
 
+    inspection.hidden = true;
     currentOriginLines = [];
     outputElement().textContent = `# ${label}\n${diff}`;
     setStatus(`Diffing ${label} against snapshot`);
   } catch (error) {
     if (!current()) return;
+    inspection.hidden = true;
     currentOriginLines = [];
     outputElement().textContent = String(error);
     setStatus("Snapshot error", "error");
@@ -2254,6 +2277,7 @@ const ALL_DISABLED: BackendCapabilities = {
 };
 
 function showWasmError(error: unknown) {
+  inspection.hidden = true;
   setStatus("WASM init error", "error");
 
   outputElement().textContent =
@@ -2438,6 +2462,12 @@ window.addEventListener(
           applyWrap();
         },
       );
+
+    escapes.addEventListener("change", () => {
+      if (inspection.hidden) return;
+      const text = outputs.read(activeOutput);
+      if (text !== undefined) displayExecution(text);
+    });
 
     outputElement().addEventListener(
       "click",
