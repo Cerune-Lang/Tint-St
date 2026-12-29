@@ -26,6 +26,19 @@ export function diagnosticOffsets(
   return { from: line.to, to: line.to };
 }
 
+/** Convert the editor's UTF-16 cursor offset back to Cerune's source position. */
+export function cursorLocation(doc: Text, head: number) {
+  const line = doc.lineAt(head);
+  let column = 1;
+  let offset = line.from;
+  for (const scalar of line.text) {
+    offset += scalar.length;
+    if (offset > head) break;
+    column += 1;
+  }
+  return { line: line.number, column };
+}
+
 // CodeMirror ignores results for edited text, but saving under another name
 // keeps the same Text. Let an older request follow the latest check for that text.
 export function createDocumentCheck(
