@@ -30,7 +30,7 @@ env:
   WASM_PACK_VERSION: "0.15.0"
   NODE_VERSION: "24"
   # 型の別名と Unicode の走査を扱う作例に合わせます。
-  CERUNE_REF: "3c5f3869f6838f72fb4d4ad224f4113ff7f15ead"
+  CERUNE_REF: "b9a9f998906edbf0e1c947981e69000671307337"
 
 jobs:
   build:

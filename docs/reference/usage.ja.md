@@ -77,7 +77,7 @@ else:
 
 ## 月の絵文字はどこから始まるか
 
-[scalar_positions.ceru](https://github.com/Cerune-Lang/Cerune/blob/3c5f3869f6838f72fb4d4ad224f4113ff7f15ead/examples/scalar_positions.ceru) をエディタに貼り付けて実行します。`港のCafe\u{301}🌙` の先頭を 0 として数えると、月にはバイト位置 12 から 15 までを使います。`s ← std:string::scalars` を開くと、`fold` が読み取った文字の末尾を次の開始位置に使う様子を追えます。
+[scalar_positions.ceru](https://github.com/Cerune-Lang/Cerune/blob/b9a9f998906edbf0e1c947981e69000671307337/examples/scalar_positions.ceru) をエディタに貼り付けて実行します。`港のCafe\u{301}🌙` の先頭を 0 として数えると、月にはバイト位置 12 から 15 までを使います。`s ← std:string::scalars` を開くと、`fold` が読み取った文字の末尾を次の開始位置に使う様子を追えます。
 
 末尾に次の行を追加してみましょう。
 
@@ -86,6 +86,27 @@ print(s::next(label, 13));
 ```
 
 13 は月を表す 4 バイトの途中です。実行結果の最後に `Inside{}` が増えます。13 を 16 に変えると、文字列の末尾を表す `End{}` になります。
+
+## トレーに残っている荷物だけを探す
+
+トレーに置ける荷物は 3 個です。最後の 620 g の荷物を取り出し、個数を 2 に直しました。記録に残った 620 g を検索に含めるとどうなるでしょうか。
+
+```cerune
+import "std:collections::search" as items;
+
+type Tray { grams: [i64; 3], count: i64 }
+fn heavy(weight: i64) -> bool {
+    return weight > 500;
+}
+
+tray: Tray = Tray { grams: [320, 460, 620], count: 2 };
+print(items::position_if(borrow tray.grams[0 .. tray.count], fn heavy));
+print(items::position_if(borrow tray.grams, fn heavy));
+```
+
+**Run** を押します。最初の検索は 320 g と 460 g を調べて `None{}`、全 3 枠を調べると `Some{value: 2}` です。`count: 3` に戻して 2 行を比べてみましょう。
+
+**IR** で `array.borrow-fixed` を探すと、`tray` の `grams` を関数に貸す箇所が分かります。Web 版に同梱の処理系か、Cerune v0.14.0 の開発版で試せます。
 
 ## 改行や空の出力を確かめる
 

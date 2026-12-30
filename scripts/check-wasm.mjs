@@ -67,17 +67,30 @@ print(s::next(LABEL, 13));`;
   checkOutput(source, '(12, 16)\nSome{value: "🌙"}\n8\nInside{}\n');
 });
 
-test("both usage guides show the same parcel filter and its empty result", () => {
-  function parcelExample(language) {
+function usageExample(module) {
+  function read(language) {
     const url = new URL(`../docs/reference/usage.${language}.md`, import.meta.url);
     const guide = readFileSync(url, "utf8").replaceAll("\r\n", "\n");
-    const match = guide.match(/^```cerune\n(import "std:collections::transform"[\s\S]*?)\n```$/m);
-    assert.ok(match, `missing parcel example in ${url.pathname}`);
-    return match[1];
+    const samples = [...guide.matchAll(/^```cerune\n([\s\S]*?)\n```$/gm)]
+      .map(match => match[1])
+      .filter(source => source.startsWith(`import "std:collections::${module}"`));
+    assert.equal(samples.length, 1, `expected one ${module} example in ${url.pathname}`);
+    return samples[0];
   }
+  const source = read("ja");
+  assert.equal(source, read("en"));
+  return source;
+}
 
-  const source = parcelExample("ja");
-  assert.equal(source, parcelExample("en"));
+test("borrow the occupied slots in a record before checking the whole tray", () => {
+  const source = usageExample("search");
+  assert.match(wasm.emit_ir(source), /array\.borrow-fixed\(%tray@\d+\.grams, 3\)/);
+  checkOutput(source, "None{}\nSome{value: 2}\n");
+  checkOutput(source.replace("count: 2", "count: 3"), "Some{value: 2}\nSome{value: 2}\n");
+});
+
+test("both usage guides show the same parcel filter and its empty result", () => {
+  const source = usageExample("transform");
   const { files, type_aliases } = JSON.parse(wasm.emit_sources("// 港🌙\n" + source));
   assert.ok(files.some(({ name }) => name === "std:collections::transform"));
   const grams = type_aliases.find(alias => alias.name === "Grams");

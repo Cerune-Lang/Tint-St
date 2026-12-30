@@ -77,7 +77,7 @@ Tint* reads alias locations from the source record supplied by Cerune. Older com
 
 ## Where does the moon emoji start?
 
-Paste [scalar_positions.ceru](https://github.com/Cerune-Lang/Cerune/blob/3c5f3869f6838f72fb4d4ad224f4113ff7f15ead/examples/scalar_positions.ceru) into the editor and run it. In `港のCafe\u{301}🌙` the moon starts at byte offset 12 and ends just before offset 16, counting from zero. Open `s ← std:string::scalars` to see how `fold` uses the end of one scalar as the start of the next.
+Paste [scalar_positions.ceru](https://github.com/Cerune-Lang/Cerune/blob/b9a9f998906edbf0e1c947981e69000671307337/examples/scalar_positions.ceru) into the editor and run it. In `港のCafe\u{301}🌙` the moon starts at byte offset 12 and ends just before offset 16, counting from zero. Open `s ← std:string::scalars` to see how `fold` uses the end of one scalar as the start of the next.
 
 Add this line at the end.
 
@@ -86,6 +86,27 @@ print(s::next(label, 13));
 ```
 
 Offset 13 falls inside the four bytes of the moon. The output now ends in `Inside{}`. Change 13 to 16 to get `End{}` at the end of the string.
+
+## Search only the parcels still on the tray
+
+The tray has three slots. You took out the last parcel and changed the count to two. What happens if the search includes the 620 g weight still recorded in that slot?
+
+```cerune
+import "std:collections::search" as items;
+
+type Tray { grams: [i64; 3], count: i64 }
+fn heavy(weight: i64) -> bool {
+    return weight > 500;
+}
+
+tray: Tray = Tray { grams: [320, 460, 620], count: 2 };
+print(items::position_if(borrow tray.grams[0 .. tray.count], fn heavy));
+print(items::position_if(borrow tray.grams, fn heavy));
+```
+
+Choose **Run**. The first search checks 320 g and 460 g and prints `None{}`. Searching all three slots gives `Some{value: 2}`. Change the count back to `count: 3` and compare the two lines.
+
+Find `array.borrow-fixed` in **IR** to see where the function borrows the `grams` field of `tray`. Try this with the compiler bundled in the web edition or a v0.14.0 development build of Cerune.
 
 ## Check line endings and empty output
 
