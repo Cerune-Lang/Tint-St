@@ -58,10 +58,11 @@ import {
 } from "./origins";
 
 import {
-  directoryOf,
-  normalizePath,
-  tabKey,
+  createImportResolver,
+  moduleKey,
   parseImports,
+  sourceFilePath,
+  tabKey,
 } from "./imports";
 
 import { createDocumentCheck, cursorLocation, diagnosticOffsets } from "./diagnostics";
@@ -1072,16 +1073,8 @@ function renderModules() {
     return;
   }
 
-  const byNormalized = new Map(
-    loadedModules.map((module) => [
-      normalizePath(module.name),
-      module,
-    ]),
-  );
-
-  const entryNormalized = currentPath
-    ? normalizePath(currentPath)
-    : null;
+  const resolveImport = createImportResolver(loadedModules);
+  const entryKey = currentPath ? moduleKey(currentPath) : null;
 
   const graph = document.createElement("div");
 
@@ -1092,9 +1085,8 @@ function renderModules() {
 
     item.className = "module-entry";
 
-    const isEntry = entryNormalized
-      ? normalizePath(module.name) ===
-        entryNormalized
+    const isEntry = entryKey
+      ? moduleKey(module.name) === entryKey
       : module.id === loadedModules[0].id;
 
     if (isEntry) {
@@ -1121,10 +1113,6 @@ function renderModules() {
 
     item.append(header);
 
-    const directory = directoryOf(
-      normalizePath(module.name),
-    );
-
     const imports = parseImports(module.text);
 
     if (imports.length === 0) {
@@ -1138,11 +1126,7 @@ function renderModules() {
       item.append(empty);
     } else {
       for (const entry of imports) {
-        const target = byNormalized.get(
-          normalizePath(
-            `${directory}/${entry.path}`,
-          ),
-        );
+        const target = resolveImport(module.name, entry.path);
 
         const row =
           document.createElement("button");
@@ -1197,7 +1181,7 @@ async function runLoadModules() {
   try {
     const files = await backend.loadModules(
       sourceText(),
-      currentPath,
+      sourceFilePath(currentPath),
     );
 
     if (!request.current()) return;
@@ -1286,7 +1270,7 @@ async function saveFile(saveAs = false) {
   try {
     const destination = !saveAs && file.write
       ? { path: file.path, write: file.write }
-      : await host.saveSource(file.path || file.name);
+      : await host.saveSource(sourceFilePath(file.path || file.name));
     if (!destination || !stillOpen(file)) return;
     const { path, write } = destination;
     const key = tabKey(path);
@@ -1338,7 +1322,7 @@ async function runExecution() {
   await runForTab(kind, async () => {
     const result = await backend.execute({
       source: sourceText(),
-      sourcePath: currentPath,
+      sourcePath: sourceFilePath(currentPath),
       path,
       ...heapArgs(),
     });
@@ -1434,7 +1418,7 @@ async function emit() {
         target: selectedTarget(),
         annotateOrigins: annotateOrigins(),
         nativeSsa: nativeSsa(),
-        sourcePath: currentPath,
+        sourcePath: sourceFilePath(currentPath),
         ...heapArgs(),
       });
 
@@ -1482,7 +1466,7 @@ async function runCompare() {
   await runForTab(tab, () =>
     backend.compare({
       source: sourceText(),
-      sourcePath: currentPath,
+      sourcePath: sourceFilePath(currentPath),
       kind,
       annotateOrigins: annotateOrigins(),
       nativeSsa: nativeSsa(),
@@ -1768,6 +1752,11 @@ const checkDocument = createDocumentCheck((text, path) => backend.check(text, pa
 const ceruneLinter = linter(
   async (view) => {
     const doc = view.state.doc;
+    // Bundled sources may use private compiler operations. Check a copy once saved.
+    if (currentPath && sourceFilePath(currentPath) === null) {
+      setDiagnosticStatus(null);
+      return [];
+    }
     const diagnostics = await checkDocument(doc, currentPath);
     if (view.state.doc !== doc) return [];
     setDiagnosticStatus(diagnostics?.length ?? null);
@@ -1915,7 +1904,7 @@ let renameAvailable = false;
 
 function canRenameCurrentFile() {
   // A browser file name alone cannot identify a file on the HTTP server.
-  if (!renameAvailable || !currentPath) return false;
+  if (!renameAvailable || !sourceFilePath(currentPath)) return false;
   const picked = Boolean(currentFile()?.write);
   return environment.kind === "tauri" ? picked : environment.kind === "http" && !picked;
 }

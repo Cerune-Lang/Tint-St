@@ -1,3 +1,5 @@
+import type { ModuleFile } from "./types";
+
 export function normalizePath(path: string): string {
   return path
     .replace(/^\\\\\?\\/, "")
@@ -20,6 +22,38 @@ export function directoryOf(path: string): string {
   return index >= 0
     ? path.slice(0, index)
     : "";
+}
+
+// The compiler supplies standard module text in the source bundle.
+export function sourceFilePath(name: string | null): string | null {
+  return name?.startsWith("std:") ? null : name;
+}
+
+export function moduleKey(name: string): string {
+  return name.startsWith("std:") ? name : `file:${tabKey(name)}`;
+}
+
+export function createImportResolver(modules: readonly ModuleFile[]) {
+  const byName = new Map(modules.map(file => [moduleKey(file.name), file]));
+
+  return (importer: string, path: string) => {
+    if (path.startsWith("std:")) return byName.get(path);
+    if (importer.startsWith("std:")) return undefined;
+
+    const source = tabKey(importer);
+    const parts = source.includes("/") ? directoryOf(source).split("/") : [];
+    for (const segment of path.split("/")) {
+      if (segment === "." || segment === "") continue;
+      if (segment === "..") {
+        if (parts.length === 1 && (parts[0] === "" || /^[a-z]:$/.test(parts[0]))) continue;
+        if (parts.length && parts[parts.length - 1] !== "..") parts.pop();
+        else parts.push(segment);
+      } else {
+        parts.push(segment);
+      }
+    }
+    return byName.get(moduleKey(parts.join("/")));
+  };
 }
 
 export interface ParsedImport {
