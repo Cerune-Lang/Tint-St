@@ -16,13 +16,23 @@ Tint* は [Cerune](https://github.com/Cerune-Lang/Cerune) のコード生成と�
 
 [ブラウザ版](https://tint.hokutaka.dev/)では、入力したコードをブラウザ内で実行できます。[標準モジュールを開く例](docs/reference/usage.ja.md#標準モジュールの中を読む)で、呼び出した関数の中まで読んでみましょう。
 
-デスクトップ版を開発する場合は、[Cerune CLIとTauriの開発環境](docs/development.ja.md)を用意してください。
+デスクトップ版を利用するには、[Ceruneの公開リリース](https://github.com/Cerune-Lang/Cerune/releases/latest)からCerune CLIをインストールし、PATHに追加してください。
+
+インストール後はターミナルやIDEを再起動し、`cerune --version` で使用するバージョンを確認してください。Cerune v0.13.0で動作を確認しています。
+
+デスクトップ版のビルドには、[Tauriの開発環境](docs/development.ja.md)も必要です。
 
 ```sh
 git clone https://github.com/Cerune-Lang/Tint-St.git
 cd Tint-St
 npm ci
 npm run tauri dev
+```
+
+デスクトップアプリケーションをビルドする場合：
+
+```sh
+npm run tauri build
 ```
 
 ## 機能
