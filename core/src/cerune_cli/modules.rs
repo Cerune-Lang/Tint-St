@@ -26,7 +26,7 @@ pub fn load_modules(request: ModulesRequest) -> Result<Vec<ModuleFile>, String> 
         let bundle: SourcesBundle = serde_json::from_str(&json)
             .map_err(|error| format!("failed to parse sources bundle: {error}"))?;
 
-        let mut files = bundle.files;
+        let mut files = bundle.into_files();
 
         if let Some(path) = request.source_path.as_deref() {
             let entry = normalize_path(&source_path.to_string_lossy());

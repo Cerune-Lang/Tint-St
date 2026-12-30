@@ -165,6 +165,25 @@ test("loads only the editor text and bundled standard modules, including nested 
   }
 });
 
+test("keeps type aliases on the declaring module, including an anonymous entry", async () => {
+  const source = "type Mass = i64; x: Mass = 1;";
+  const alias = {
+    name: "Mass", public: false,
+    definition: { file: 0, start: 5, end: 9 },
+    target: { file: 0, start: 12, end: 15 },
+    uses: [{ file: 0, start: 20, end: 24 }],
+  };
+  const backend = createWasmBackend(fakeModule({
+    emit_sources: text => JSON.stringify({
+      schema: "cerune-sources-v1",
+      files: [{ id: 0, name: "<memory>", text }],
+      type_aliases: [alias],
+    }),
+  }));
+  const files = await backend.loadModules(source, "weights.ceru");
+  assert.deepEqual(files, [{ id: 0, name: "weights.ceru", text: source, typeAliases: [alias] }]);
+});
+
 test("rejects malformed bundles and names outside the in-memory sources", async () => {
   const entry = { id: 0, name: "<memory>", text: "print(7);" };
   const schema = "cerune-sources-v1";

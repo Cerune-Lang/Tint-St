@@ -137,12 +137,47 @@ pub struct ModuleFile {
     pub id: u32,
     pub name: String,
     pub text: String,
+    #[serde(skip_deserializing, skip_serializing_if = "Vec::is_empty")]
+    pub type_aliases: Vec<TypeAlias>,
+}
+
+#[derive(Deserialize, Serialize)]
+pub struct SourceSpan {
+    pub file: u32,
+    pub start: u32,
+    pub end: u32,
+}
+
+#[derive(Deserialize, Serialize)]
+pub struct TypeAlias {
+    pub name: String,
+    pub public: bool,
+    pub definition: SourceSpan,
+    pub target: SourceSpan,
+    pub uses: Vec<SourceSpan>,
 }
 
 #[derive(Deserialize)]
 pub struct SourcesBundle {
     #[serde(default)]
     pub files: Vec<ModuleFile>,
+    #[serde(default)]
+    pub type_aliases: Vec<TypeAlias>,
+}
+
+impl SourcesBundle {
+    // Keep the existing file array on both HTTP and desktop. Only the
+    // declaring file gets metadata, even for uses in other modules.
+    pub fn into_files(mut self) -> Vec<ModuleFile> {
+        let mut by_id: std::collections::HashMap<_, _> =
+            self.files.iter_mut().map(|file| (file.id, file)).collect();
+        for alias in self.type_aliases {
+            if let Some(owner) = by_id.get_mut(&alias.definition.file) {
+                owner.type_aliases.push(alias);
+            }
+        }
+        self.files
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -283,6 +318,27 @@ mod tests {
         assert_eq!(bundle.files[0].name, "main.ceru");
 
         assert!(bundle.files[0].text.contains("integer"));
+        let files = serde_json::to_value(bundle.into_files()).unwrap();
+        assert!(files[0].get("typeAliases").is_none());
+    }
+
+    #[test]
+    fn source_aliases_follow_the_declaring_file_and_keep_cross_file_uses() {
+        let entry = serde_json::json!({"id": 1, "name": "main.ceru", "text": "v: lib::G = 1;"});
+        let alias = serde_json::json!({
+            "name": "G", "public": true,
+            "definition": {"file": 7, "start": 9, "end": 10},
+            "target": {"file": 7, "start": 13, "end": 16},
+            "uses": [{"file": 1, "start": 3, "end": 9}]
+        });
+        let bundle: SourcesBundle = serde_json::from_value(serde_json::json!({
+            "files": [entry, {"id": 7, "name": "lib.ceru", "text": "pub type G = i64;"}],
+            "type_aliases": [alias]
+        }))
+        .unwrap();
+        let files = serde_json::to_value(bundle.into_files()).unwrap();
+        assert_eq!(files[0], entry);
+        assert_eq!(files[1]["typeAliases"][0], alias);
     }
 
     #[test]

@@ -99,10 +99,25 @@ export interface Diagnostic {
   severity: string;
 }
 
+export interface SourceSpan {
+  file: number;
+  start: number;
+  end: number;
+}
+
+export interface TypeAlias {
+  name: string;
+  public: boolean;
+  definition: SourceSpan;
+  target: SourceSpan;
+  uses: SourceSpan[];
+}
+
 export interface ModuleFile {
   id: number;
   name: string;
   text: string;
+  typeAliases?: TypeAlias[];
 }
 
 export interface OpenFile {

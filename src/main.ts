@@ -65,6 +65,7 @@ import {
   tabKey,
 } from "./imports";
 
+import { createAliasRows, type ModuleLocation } from "./module-aliases";
 import { createDocumentCheck, cursorLocation, diagnosticOffsets } from "./diagnostics";
 
 import {
@@ -1065,6 +1066,32 @@ function openModule(module: ModuleFile) {
   switchToFile(module.name);
 }
 
+function jumpToAlias(spot: ModuleLocation) {
+  if (!sourceView || !loadedModules?.includes(spot.file)) return;
+  // The first file is the existing editor, even if the CLI used a temporary name.
+  if (spot.file !== loadedModules[0]) {
+    const existing = openPath(spot.file.name);
+    if (existing && openFiles.get(existing)?.text.replace(/\r\n?/g, "\n") !== spot.doc.toString()) {
+      setStatus("The open tab has changed. Save it and emit again.", "error");
+      return;
+    }
+    if (savingPaths.has(tabKey(spot.file.name))) {
+      setStatus("Save in progress", "working");
+      return;
+    }
+    openModule(spot.file);
+  }
+  if (!sourceView.state.doc.eq(spot.doc)) {
+    setStatus("The text has changed. Emit again.", "error");
+    return;
+  }
+  sourceView.dispatch({
+    selection: { anchor: spot.from, head: spot.to },
+    scrollIntoView: true,
+  });
+  sourceView.focus();
+}
+
 function renderModules() {
   const container = outputElement();
 
@@ -1079,6 +1106,7 @@ function renderModules() {
   }
 
   const resolveImport = createImportResolver(loadedModules);
+  const addAliases = createAliasRows(loadedModules, currentPath ?? untitled.name, jumpToAlias);
   const entryKey = currentPath ? moduleKey(currentPath) : null;
 
   const graph = document.createElement("div");
@@ -1162,6 +1190,7 @@ function renderModules() {
       }
     }
 
+    addAliases(item, module);
     graph.append(item);
   }
 

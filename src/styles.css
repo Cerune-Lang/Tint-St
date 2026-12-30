@@ -649,6 +649,38 @@ button {
   font-style: italic;
 }
 
+.module-alias {
+  padding: 3px 6px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.module-alias button,
+.module-alias summary {
+  color: #236990;
+  background: transparent;
+  font: inherit;
+  padding: 2px 0;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.module-alias button:hover,
+.module-alias summary:hover {
+  text-decoration: underline;
+}
+
+.module-alias details {
+  margin-left: 12px;
+}
+
+.module-alias details button {
+  display: block;
+  margin-left: 14px;
+  max-width: calc(100% - 14px);
+}
+
 /* Status bar */
 
 .statusbar {
