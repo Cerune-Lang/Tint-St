@@ -49,7 +49,11 @@ C ASM / LLVM ASM には Clang、QBE ASM には QBE を使います。対象プ�
 - `src/host.ts`（`TintHost`）: ファイルの開閉・保存、ウィンドウタイトル
 - `src/capabilities.ts`: 各実行方法で使える項目を選択
 
-WASM版の生成結果はSources / IR / Bytecode / WAT、実行はIR / MIR / VMです。ネイティブ生成、SSA、比較、モジュール読込、履歴は未対応です。
+WASM版で生成できるのは Sources / Modules / IR / Bytecode / WAT、実行できるのは IR / MIR / VM です。比較やネイティブ生成には CLI を使います。
+
+`modules::from_source` がエディタの文字列と同梱の `std:` を読み、`to_ir` が名前と型を検査します。Modules はそのときのファイル一覧を `cerune-sources-v1` で受け取ります。入力したソースの名前は `<memory>` です。ファイル名を選んで開いたときだけ、画面でその名前に置き換えます。相対パスを指定すると、ブラウザ版ではその `import` の位置にエラーが出ます。
+
+Check・Emit・Run は同じ診断処理を使います。実行中に停止した場合は、実行器が保持している出力に診断を添えます。
 
 ## ローカルHTTP
 

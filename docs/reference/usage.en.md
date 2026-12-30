@@ -34,7 +34,7 @@ Tint* checks the document again after its first save, Save As or a rename. When 
 
 ## Read a standard module
 
-On the desktop or with the local HTTP server, enter this example, select **Modules** and click **Emit**.
+In the browser, desktop or local HTTP version, enter this example, select **Modules** and click **Emit**.
 
 ```cerune
 import "std:num::format" as fmt;
@@ -42,6 +42,8 @@ print(fmt::decimal_u64(7u64));
 ```
 
 Select `fmt ← std:num::format` to open the source that Cerune returned. The list also shows imports inside standard modules. Each row links to the source whose name matches exactly, including case.
+
+In the browser, select `<memory>` to return to the code in an untitled tab. If you opened a file, select its file name instead.
 
 Use **Save** to keep a copy of your edits. Tint* starts checking that file after you save it.
 
@@ -91,6 +93,8 @@ Clang is needed for C ASM and LLVM ASM; QBE is needed for QBE ASM.
 
 ## Browser limitations
 
-WASM offers Sources, IR, bytecode and WAT output, plus IR / MIR / VM execution. Native output, SSA, target comparison, modules, and snapshots are unavailable.
+In the browser, use **Sources**, **Modules**, **IR**, **Bytecode** and **WAT** to explore the editor text and the bundled `std:` modules. Run the program through IR, MIR or VM. If execution stops with an error, you can see the output so far and where the error occurred.
+
+For relative imports such as `import "./lib.ceru" as lib;`, use the desktop or local HTTP version. Both also provide SSA, native output, Compare and Snapshot.
 
 Use [local HTTP mode](../development.en.md#local-http-mode) with Cerune CLI for native features.

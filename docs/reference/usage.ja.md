@@ -34,7 +34,7 @@
 
 ## 標準モジュールの中を読む
 
-デスクトップ版とローカル HTTP 版で、次の例を入力し、**Modules** を選んで **Emit** を押します。
+ブラウザ版、デスクトップ版、ローカル HTTP 版で試せます。次の例を入力し、**Modules** を選んで **Emit** を押します。
 
 ```cerune
 import "std:num::format" as fmt;
@@ -42,6 +42,8 @@ print(fmt::decimal_u64(7u64));
 ```
 
 `fmt ← std:num::format` を選ぶと、Cerune が返した標準モジュールの本文が開きます。一覧には標準モジュールの中の `import` も表示されます。大文字と小文字を含めて名前が一致すると、その行から読み込み先を開けます。
+
+ブラウザ版で新しいタブに入力した場合は、一覧の `<memory>` を選ぶと入力中のコードに戻ります。ファイルを開いた場合は、そのファイル名を選びます。
 
 **Save** で編集した内容をコピーとして保存すると、そのファイルの診断が始まります。
 
@@ -91,6 +93,8 @@ C ASMとLLVM ASMにはClang、QBE ASMにはQBEを使います。
 
 ## ブラウザ版の制限
 
-WASM版で利用できるのは、Sources・IR・Bytecode・WATの表示とIR / MIR / VMの実行です。ネイティブ生成、SSA、Compare、Modules、Snapshotは利用できません。
+ブラウザ版は、入力したソースと同梱の `std:` モジュールから **Sources**、**Modules**、**IR**、**Bytecode**、**WAT** を表示します。実行経路は IR・MIR・VM です。途中でエラーが起きた場合は、そこまでの出力と停止した場所を読めます。
+
+`import "./lib.ceru" as lib;` のように手元のファイルを参照する場合はデスクトップ版かローカル HTTP 版を使います。SSA、ネイティブ生成、Compare、Snapshot もこの2つの環境で使えます。
 
 ローカルHTTP版ではCerune CLIと外部ツールを使えます。[接続手順](../development.ja.md#ローカルhttp版)

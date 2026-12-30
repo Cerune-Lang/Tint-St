@@ -3,34 +3,45 @@ name: Deploy Playground to GitHub Pages
 on:
   push:
     branches: [main]
+  pull_request:
+    paths:
+      - .github/workflows/pages.yml
+      - experiments/wasm/**
+      - scripts/check-wasm.mjs
+      - scripts/prepare-wasm.mjs
+      - src/backend-wasm.ts
+      - src/capabilities.ts
+      - src/imports.ts
+      - src/main.ts
+      - package*.json
+      - vite.config.*
   workflow_dispatch:
 
-# GitHub Pages への配信に必要な権限のみを付与します。
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
-  group: pages
+  group: pages-${{ github.event.pull_request.number || 'publish' }}
   cancel-in-progress: true
 
 env:
   # 再現性のためツールチェーンのバージョンを明示的に固定します。
   RUST_TOOLCHAIN: "1.98.0"
   WASM_PACK_VERSION: "0.15.0"
-  NODE_VERSION: "20"
-  # Cerune を固定チェックアウトします（tag v0.1.0）。
-  CERUNE_REF: "a93a4d57d20c0c9bc37ab92bcfd9f2543749825c"
+  NODE_VERSION: "24"
+  # Cerune #764 の作例と同じコンパイラで実行・診断を確認します。
+  CERUNE_REF: "d77e8e8d0adc853628bfbbe5c57ea7fa3486c391"
 
 jobs:
   build:
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
       - name: Checkout Tint
         uses: actions/checkout@v7
         with:
           path: Tint
+          persist-credentials: false
 
       # Tint と兄弟になるよう Cerune をチェックアウトします。WASM クレートは
       # `../../../Cerune` の path 依存のため、この配置が必要です。
@@ -40,6 +51,7 @@ jobs:
           repository: Cerune-Lang/Cerune
           ref: ${{ env.CERUNE_REF }}
           path: Cerune
+          persist-credentials: false
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
@@ -63,27 +75,41 @@ jobs:
         working-directory: Tint
         run: npm ci
 
+      - name: Compare example output and diagnostic locations
+        working-directory: Tint
+        run: npm run test:wasm
+
       # WASM を生成して public/wasm へ配置し、Pages 用に Vite ビルドします。
       # カスタムドメインをルート配信しているため base は既定の `/` です。
       - name: Build Playground
         working-directory: Tint
         run: npm run build:pages
 
-      - name: Setup Pages
-        uses: actions/configure-pages@v6
+      - name: Run the built WebAssembly module
+        working-directory: Tint
+        run: node --test scripts/check-wasm.mjs
 
       - name: Upload artifact
+        if: github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v5
         with:
           path: Tint/dist
 
   deploy:
+    if: github.event_name != 'pull_request'
     needs: build
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     runs-on: ubuntu-24.04
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      - name: Setup Pages
+        uses: actions/configure-pages@v6
+
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v5

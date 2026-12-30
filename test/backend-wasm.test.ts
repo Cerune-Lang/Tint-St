@@ -10,6 +10,7 @@ import {
 } from "../src/backend-wasm";
 
 import type { ObserveArgs } from "../src/backend";
+import { createImportResolver, parseImports } from "../src/imports";
 
 function fakeModule(
   overrides: Partial<WasmModule> = {},
@@ -21,7 +22,7 @@ function fakeModule(
         observe: true,
         execute: true,
         compare: false,
-        modules: false,
+        modules: true,
         snapshots: false,
         rename: false,
       }),
@@ -30,6 +31,11 @@ function fakeModule(
       source.includes("missing")
         ? '[{"line":1,"column":7,"message":"unknown binding","severity":"error"}]'
         : "[]",
+
+    emit_sources: (text) => JSON.stringify({
+      schema: "cerune-sources-v1",
+      files: [{ id: 0, name: "<memory>", text }],
+    }),
 
     emit_ir: () => "; Cerune IR v0.2\nprint\n",
 
@@ -61,7 +67,7 @@ test("reports the capabilities exposed by the wasm module", async () => {
     observe: true,
     execute: true,
     compare: false,
-    modules: false,
+    modules: true,
     snapshots: false,
     rename: false,
 
@@ -133,6 +139,52 @@ test("fills the supported observation outputs only", async () => {
   assert.equal(observation.manifest, "");
 });
 
+test("loads only the editor text and bundled standard modules, including nested imports", async () => {
+  const source = 'import "std:num::format" as fmt; print(fmt::decimal_u64(7u64));';
+  const files = [
+    { id: 1, name: "<memory>", text: source },
+    { id: 2, name: "std:num::format", text: 'import "std:option" as opt;' },
+    { id: 3, name: "std:option", text: "// Option" },
+  ];
+  const backend = createDeferredWasmBackend(async () =>
+    fakeModule({
+      emit_sources(...args) {
+        assert.deepEqual(args, [source]);
+        return JSON.stringify({ schema: "cerune-sources-v1", files });
+      },
+    }),
+  );
+
+  assert.deepEqual(await backend.loadModules(source, null), files);
+  const named = await backend.loadModules(source, "packet_log.ceru");
+  assert.equal(named[0].name, "packet_log.ceru");
+  const resolve = createImportResolver(named);
+  for (const [from, to] of [[0, 1], [1, 2]]) {
+    const [entry] = parseImports(named[from].text);
+    assert.deepEqual(resolve(named[from].name, entry.path), files[to]);
+  }
+});
+
+test("rejects malformed bundles and names outside the in-memory sources", async () => {
+  const entry = { id: 0, name: "<memory>", text: "print(7);" };
+  const schema = "cerune-sources-v1";
+  for (const bundle of [
+    { schema: "unexpected", files: [entry] },
+    { schema, files: [] },
+    { schema, files: [{ ...entry, text: null }] },
+    { schema, files: [entry, { id: 2, name: "local.ceru", text: "" }] },
+  ]) {
+    const backend = createWasmBackend(fakeModule({ emit_sources: () => JSON.stringify(bundle) }));
+    await assert.rejects(backend.loadModules(entry.text, null), /Invalid Cerune/);
+  }
+});
+
+test("keeps Modules unavailable with older wasm builds", async () => {
+  const backend = createWasmBackend(fakeModule({ emit_sources: undefined }));
+  assert.equal((await backend.capabilities()).modules, false);
+  await assert.rejects(backend.loadModules("", null), /loadModules is not supported/);
+});
+
 test("executes through the requested path", async () => {
   const backend = createWasmBackend(fakeModule());
 
@@ -177,6 +229,7 @@ test("surfaces wasm initialization errors through every method", async () => {
 
   await assert.rejects(backend.capabilities(), /init failed/);
   await assert.rejects(backend.check("x", null), /init failed/);
+  await assert.rejects(backend.loadModules("x", null), /init failed/);
 });
 
 test("rejects the features the wasm backend cannot provide", async () => {
@@ -193,11 +246,6 @@ test("rejects the features the wasm backend cannot provide", async () => {
       arrayHeapLimit: null,
     }),
     /compare is not supported/,
-  );
-
-  await assert.rejects(
-    backend.loadModules("", null),
-    /loadModules is not supported/,
   );
 
   await assert.rejects(

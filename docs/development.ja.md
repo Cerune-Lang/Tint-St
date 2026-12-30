@@ -74,12 +74,15 @@ workspace/
 └── Tint-St/
 ```
 
-`wasm32-unknown-unknown`ターゲットと`wasm-pack`をインストールし、Tint-Stで：
+[Pages の設定](../.github/workflows/pages.yml)にある `CERUNE_REF` と同じコミットを兄弟フォルダの `Cerune/` に用意します。`examples/packet_log.ceru`、`examples/parcel_totals.ceru`、`examples/point_path.ceru` を使って、同じソースの結果を IR・MIR・VM で比較します。
+
+Rust の `wasm32-unknown-unknown` ターゲットと `wasm-pack` を用意して、`Tint-St/` で実行します。
 
 ```sh
 npm ci
-npm run build:pages
 npm run test:wasm
+npm run build:pages
+node --test scripts/check-wasm.mjs
 ```
 
-GitHub Pagesのビルド設定は[pages.yml](../.github/workflows/pages.yml)を参照してください。
+`npm run test:wasm` は Rust から診断と実行順を検査します。`npm run build:pages` は `public/wasm/` を作り直します。最後のコマンドは生成した WebAssembly を Node.js で直接読み込みます。

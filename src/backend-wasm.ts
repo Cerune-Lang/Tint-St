@@ -8,6 +8,7 @@ import type {
   Diagnostic,
   ExecutionPath,
   ExecutionResult,
+  ModuleFile,
   ObservationResult,
   OutputKind,
 } from "./types";
@@ -21,6 +22,7 @@ export const WASM_OUTPUTS: OutputKind[] = [
   "irOutput",
   "mirOutput",
   "vmOutput",
+  "modules",
 ];
 
 /** WASM 版が提供する実行経路（`capabilities()` が省略した場合の既定値）。 */
@@ -32,9 +34,11 @@ export const WASM_EXECUTION_PATHS: ExecutionPath[] = [
 
 function normalizeCapabilities(
   raw: BackendCapabilities,
+  module: WasmModule,
 ): BackendCapabilities {
   return {
     ...raw,
+    modules: raw.modules && typeof module.emit_sources === "function",
 
     outputs: raw.outputs ?? WASM_OUTPUTS,
 
@@ -56,6 +60,8 @@ export interface WasmModule {
 
   check(source: string): string;
 
+  emit_sources?(source: string): string;
+
   emit_ir(source: string): string;
 
   emit_bytecode(source: string): string;
@@ -69,6 +75,32 @@ function unsupported(name: string): never {
   throw new Error(
     `${name} is not supported by the wasm backend`,
   );
+}
+
+function moduleFiles(raw: string, sourcePath: string | null): ModuleFile[] {
+  const bundle = JSON.parse(raw);
+  if (
+    bundle?.schema !== "cerune-sources-v1" ||
+    !Array.isArray(bundle.files) ||
+    bundle.files.length === 0
+  ) {
+    throw new Error("Invalid Cerune source bundle");
+  }
+
+  return bundle.files.map((file: ModuleFile, index: number) => {
+    if (
+      !Number.isSafeInteger(file?.id) ||
+      file.id < 0 ||
+      typeof file.name !== "string" ||
+      typeof file.text !== "string" ||
+      (index === 0 ? file.name !== "<memory>" : !file.name.startsWith("std:"))
+    ) {
+      throw new Error("Invalid Cerune module file");
+    }
+    // The editor uses the selected name for its tab. Only source text reaches WASM.
+    const name = index === 0 && sourcePath ? sourcePath : file.name;
+    return { id: file.id, name, text: file.text };
+  });
 }
 
 function observe(
@@ -105,9 +137,8 @@ function observe(
 /**
  * ブラウザ内の Cerune（WASM）に接続するバックエンドです。
  *
- * ネイティブツールに依存する比較・オブジェクト生成・import 解決・
- * スナップショット・改名は提供しません。UI は `capabilities()` に従って
- * これらの機能を無効化します。
+ * Modules では入力したソースと同梱の標準モジュールを開けます。
+ * UI は `capabilities()` に従って利用できる機能を表示します。
  */
 export function createWasmBackend(
   module: WasmModule,
@@ -118,6 +149,7 @@ export function createWasmBackend(
         JSON.parse(
           module.capabilities(),
         ) as BackendCapabilities,
+        module,
       ),
 
     check: async (source) =>
@@ -131,7 +163,10 @@ export function createWasmBackend(
 
     compare: async () => unsupported("compare"),
 
-    loadModules: async () => unsupported("loadModules"),
+    loadModules: async (source, sourcePath) => {
+      if (!module.emit_sources) return unsupported("loadModules");
+      return moduleFiles(module.emit_sources(source), sourcePath);
+    },
 
     saveSnapshot: async () =>
       unsupported("saveSnapshot"),

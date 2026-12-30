@@ -14,7 +14,7 @@ Tint* は [Cerune](https://github.com/Cerune-Lang/Cerune) のコード生成と�
 
 ## まず試す
 
-[ブラウザ版](https://tint.hokutaka.dev/)はインストール不要です。CeruneをWebAssemblyで実行するため、ネイティブコード生成やターゲット比較は利用できません。
+[ブラウザ版](https://tint.hokutaka.dev/)では、入力したコードをブラウザ内で実行できます。[標準モジュールを開く例](docs/reference/usage.ja.md#標準モジュールの中を読む)で、呼び出した関数の中まで読んでみましょう。
 
 デスクトップ版を開発する場合は、[Cerune CLIとTauriの開発環境](docs/development.ja.md)を用意してください。
 
