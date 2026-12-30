@@ -29,8 +29,8 @@ env:
   RUST_TOOLCHAIN: "1.98.0"
   WASM_PACK_VERSION: "0.15.0"
   NODE_VERSION: "24"
-  # Cerune #764 の作例と同じコンパイラで実行・診断を確認します。
-  CERUNE_REF: "d77e8e8d0adc853628bfbbe5c57ea7fa3486c391"
+  # Cerune #765 の作例と同じコンパイラで実行・診断を確認します。
+  CERUNE_REF: "bf3a67b9ba512b286e162901502fce034874b92d"
 
 jobs:
   build:

@@ -46,6 +46,32 @@ print(fmt::decimal_u64_padded(7u64, 4));`;
   checkOutput(source, 'Some{value: "0007"}\n');
 });
 
+test("both usage guides show the same parcel filter and its empty result", () => {
+  function parcelExample(language) {
+    const url = new URL(`../docs/reference/usage.${language}.md`, import.meta.url);
+    const guide = readFileSync(url, "utf8").replaceAll("\r\n", "\n");
+    const match = guide.match(/^```cerune\n(import "std:collections::transform"[\s\S]*?)\n```$/m);
+    assert.ok(match, `missing parcel example in ${url.pathname}`);
+    return match[1];
+  }
+
+  const source = parcelExample("ja");
+  assert.equal(source, parcelExample("en"));
+  const { files, type_aliases } = JSON.parse(wasm.emit_sources("// 港🌙\n" + source));
+  assert.ok(files.some(({ name }) => name === "std:collections::transform"));
+  const grams = type_aliases.find(alias => alias.name === "Grams");
+  const text = ({ file, start, end }) => {
+    assert.equal(file, files[0].id);
+    return Buffer.from(files[0].text).subarray(start, end).toString();
+  };
+  assert.equal(text(grams.definition), "Grams");
+  assert.equal(text(grams.target), "i64");
+  assert.deepEqual(grams.uses.map(text), ["Grams", "Grams"]);
+  assert.match(wasm.emit_ir(source), /^fn .*heavy.*weight.*\bi64\b/m);
+  checkOutput(source, "[620, 550]\n");
+  checkOutput(source.replace("weight > 500", "weight > 700"), "none\n");
+});
+
 test("a runtime stop keeps earlier output once and reports its source location", () => {
   const source = `print(7);
 z: = 0;

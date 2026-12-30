@@ -47,6 +47,34 @@ In the browser, select `<memory>` to return to the code in an untitled tab. If y
 
 Use **Save** to keep a copy of your edits. Tint* starts checking that file after you save it.
 
+## Select parcels over 500 g
+
+`Grams` is an alias for `i64` that tells us the weights are in grams. The `filter` function passes each weight to `heavy`. Whenever `heavy` returns `true`, `filter` appends that weight to the result, preserving the original order. For desktop and local HTTP, use a Cerune CLI that supports type aliases and `filter`.
+
+```cerune
+import "std:collections::transform" as transform;
+
+type Grams = i64;
+
+fn heavy(weight: Grams) -> bool:
+    return weight > 500;
+
+weights: = [500, 620, 480, 550];
+selected: [Grams] = transform::filter(borrow weights, fn heavy);
+if (array_len(selected) > 0):
+    print(selected);
+else:
+    print("none");
+```
+
+1. In **Modules**, click **Emit**. In `type Grams → i64`, select `Grams` to highlight its declaration on line 3. Select `i64` to highlight the original type.
+2. Expand **2 uses**. If you pasted the example starting on line 1, `5:18` selects the type of the parameter `weight` and `9:12` selects the element type of `selected`. Lines and columns start at 1.
+3. Open `transform ← std:collections::transform`. Inside `filter`, the expression `invoke(matches, items[index])` calls `heavy`.
+4. Return to the original tab, select **IR** and click **Emit**. Look for the `heavy` function. Its `weight` parameter has type `i64`.
+5. Select **VM** under **Execution** and click **Run**. You should see `[620, 550]`. Change `weight > 500` to `weight > 700` and run again. With zero matches, the `else` branch prints `none`.
+
+Tint* reads alias locations from the source record supplied by Cerune. Older compilers that omit this information still show files and imports. After moving to another file, click **Emit** to list its modules. If the destination tab has edits, review and save them, then click **Emit** again in the original tab.
+
 ## Check line endings and empty output
 
 Select **VM** under **Execution** and use **Run** to try each example separately. After a successful run, Tint* shows the UTF-8 byte count of the returned text. Toggle **Escapes** to switch between plain text and a single-line JSON string without running the program again.

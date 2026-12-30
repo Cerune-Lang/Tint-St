@@ -47,6 +47,34 @@ print(fmt::decimal_u64(7u64));
 
 **Save** で編集した内容をコピーとして保存すると、そのファイルの診断が始まります。
 
+## 500 g を超える荷物を選ぶ
+
+`Grams` は重さをグラムで表すために付けた `i64` の別名です。`filter` は荷物の重さを一つずつ `heavy` に渡します。`heavy` が `true` を返したときの重さが、元の順に結果の配列に入ります。デスクトップ版とローカル HTTP 版では、型別名と `filter` に対応した Cerune CLI を使います。
+
+```cerune
+import "std:collections::transform" as transform;
+
+type Grams = i64;
+
+fn heavy(weight: Grams) -> bool:
+    return weight > 500;
+
+weights: = [500, 620, 480, 550];
+selected: [Grams] = transform::filter(borrow weights, fn heavy);
+if (array_len(selected) > 0):
+    print(selected);
+else:
+    print("none");
+```
+
+1. **Modules** で **Emit** を押します。`type Grams → i64` の `Grams` を選ぶと、3 行目の別名が選択されます。右側の `i64` を選ぶと、元の型に移ります。
+2. **2 uses** を開きます。この例を 1 行目から入力すると、`5:18` は引数 `weight` の型、`9:12` は配列 `selected` の要素の型を指します。行と列は 1 から数えます。
+3. `transform ← std:collections::transform` を開きます。`filter` の中で `invoke(matches, items[index])` を探します。この式が `heavy` を呼び出します。
+4. 元のタブに戻り、**IR** で **Emit** を押します。`heavy` の引数 `weight` の型は `i64` と表示されます。
+5. **Execution** で **VM** を選び、**Run** を押すと `[620, 550]` が表示されます。`weight > 500` を `weight > 700` に変えてもう一度実行すると、該当する荷物が 0 個になり、`else` の `none` が表示されます。
+
+別名の位置は Cerune が返したソース記録から読み取ります。別名の情報がない版では、ファイルと `import` の一覧が表示されます。別のファイルへ移ったら **Emit** でそのファイルの一覧を表示します。移動先のタブを編集中なら、内容を確認して保存してから、元のタブで再度 **Emit** を押します。
+
 ## 改行や空の出力を確かめる
 
 **Execution** で **VM** を選び、次の例を一つずつ **Run** します。成功すると、返された文字列の UTF-8 バイト数が表示されます。**Escapes** で、再実行せずに通常表示と 1 行の JSON 文字列を切り替えられます。
