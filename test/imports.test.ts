@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createModuleLocations } from "../src/module-aliases";
 
 import {
   createImportResolver,
@@ -107,6 +108,35 @@ test("a virtual tab has a name but no source file path", () => {
   assert.equal(sourceFilePath("/app/values.ceru"), "/app/values.ceru");
   assert.notEqual(moduleKey("std:option"), moduleKey("STD:option"));
   assert.notEqual(tabKey("std:option"), tabKey("std:Option"));
+});
+
+test("alias locations use file IDs and preserve Unicode columns across CRLF", () => {
+  const prefix = "// 港\r\nprint(\"🌙\"); x: ";
+  const entry = { id: 1, name: "main.ceru", text: prefix + "lib::Bag<Mass>;" };
+  const library = { id: 7, name: "lib.ceru", text: "pub type Bag<T> = [T];" };
+  const locate = createModuleLocations([entry, library]);
+  const start = Buffer.byteLength(prefix);
+  const use = locate({ file: 1, start, end: start + 14 });
+  assert.ok(use);
+  assert.equal(use.file, entry);
+  assert.equal(use.doc.sliceString(use.from, use.to), "lib::Bag<Mass>");
+  assert.equal(use.line, 2);
+  assert.equal(use.column, 16);
+  const name = locate({ file: 7, start: 9, end: 12 });
+  assert.ok(name);
+  assert.equal(name.file, library);
+  assert.equal(name.doc.sliceString(name.from, name.to), "Bag");
+});
+
+test("alias locations skip missing files, split scalars, and invalid byte ranges", () => {
+  const locate = createModuleLocations([{ id: 0, name: "<memory>", text: "港😀" }]);
+  assert.equal(locate({ file: 1, start: 0, end: 3 }), undefined);
+  for (const [start, end] of [[-1, 3], [1, 3], [0, 4], [0, 8], [3, 3], [3, 0], [0, 3.5]]) {
+    assert.equal(locate({ file: 0, start, end }), undefined);
+  }
+  const emoji = locate({ file: 0, start: 3, end: 7 });
+  assert.ok(emoji);
+  assert.equal(emoji.doc.sliceString(emoji.from, emoji.to), "😀");
 });
 
 test("parses import statements", () => {

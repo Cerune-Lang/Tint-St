@@ -30,6 +30,22 @@ print(array_len(items).add(7));`;
   }
 });
 
+test("an indented binding-else skips malformed and out-of-range rows", () => {
+  const source = `import "std:num" as num;
+
+fn total() -> i64:
+    mut sum: i64 = 0;
+    for (text: string in ["12", "pending", "9223372036854775808", "-5"]):
+        num::ParseI64::Value { value: n } = num::parse_i64(text) else:
+            print("skipped");
+            continue;
+        sum = sum + n;
+    return sum;
+
+print(total());`;
+  checkOutput(source, "skipped\nskipped\n7\n");
+});
+
 test("Modules returns the editor text and transitive standard imports", () => {
   const capabilities = JSON.parse(wasm.capabilities());
   assert.equal(capabilities.modules, true);
@@ -44,6 +60,66 @@ print(fmt::decimal_u64_padded(7u64, 4));`;
   assert.ok(files.get("std:num::format")?.includes('import "std:ascii"'));
   assert.ok(files.get("std:ascii")?.length);
   checkOutput(source, 'Some{value: "0007"}\n');
+});
+
+test("scalar traversal locates the moon by UTF-8 byte offsets", () => {
+  const source = String.raw`import "std:string::scalars" as s;
+import "std:string" as str;
+
+const LABEL: string = "港のCafe\u{301}🌙";
+const MOON: u32 = 127769;
+
+fn visit(count: i64, item: s::Scalar) -> i64:
+    if (item.value == MOON):
+        print((item.start, item.end));
+        print(str::slice(LABEL, item.start, item.end));
+    return count + 1;
+
+print(s::fold(LABEL, 0, fn visit));
+print(s::next(LABEL, 13));`;
+  const { files } = JSON.parse(wasm.emit_sources(source));
+  assert.ok(files.some(file => file.name === "std:string::scalars" && file.kind === "standard"));
+  // The combining accent counts as one scalar. Byte 13 is inside the moon.
+  checkOutput(source, '(12, 16)\nSome{value: "🌙"}\n8\nInside{}\n');
+});
+
+function usageExample(module) {
+  function read(language) {
+    const url = new URL(`../docs/reference/usage.${language}.md`, import.meta.url);
+    const guide = readFileSync(url, "utf8").replaceAll("\r\n", "\n");
+    const samples = [...guide.matchAll(/^```cerune\n([\s\S]*?)\n```$/gm)]
+      .map(match => match[1])
+      .filter(source => source.startsWith(`import "std:collections::${module}"`));
+    assert.equal(samples.length, 1, `expected one ${module} example in ${url.pathname}`);
+    return samples[0];
+  }
+  const source = read("ja");
+  assert.equal(source, read("en"));
+  return source;
+}
+
+test("borrow the occupied slots in a record before checking the whole tray", () => {
+  const source = usageExample("search");
+  assert.match(wasm.emit_ir(source), /array\.borrow-fixed\(%tray@\d+\.grams, 3\)/);
+  checkOutput(source, "None{}\nSome{value: 2}\n");
+  checkOutput(source.replace("count: 2", "count: 3"), "Some{value: 2}\nSome{value: 2}\n");
+});
+
+test("both usage guides show the same parcel filter and its empty result", () => {
+  const source = usageExample("transform");
+  const { files, type_aliases } = JSON.parse(wasm.emit_sources("// 港🌙\n" + source));
+  assert.ok(files.some(({ name }) => name === "std:collections::transform"));
+  const grams = type_aliases.find(alias => alias.name === "Grams");
+  const text = ({ file, start, end }) => {
+    assert.equal(file, files[0].id);
+    return Buffer.from(files[0].text).subarray(start, end).toString();
+  };
+  assert.equal(text(grams.definition), "Grams");
+  assert.equal(text(grams.target), "i64");
+  assert.deepEqual(grams.uses.map(text), ["Grams", "Grams"]);
+  assert.match(wasm.emit_ir(source), /^fn .*heavy.*weight.*\bi64\b/m);
+  checkOutput(source, "[620, 550]\n");
+  checkOutput(source.replace("weight > 500", "weight > 700"), "none\n");
 });
 
 test("a runtime stop keeps earlier output once and reports its source location", () => {

@@ -47,6 +47,67 @@ print(fmt::decimal_u64(7u64));
 
 **Save** で編集した内容をコピーとして保存すると、そのファイルの診断が始まります。
 
+## 500 g を超える荷物を選ぶ
+
+`Grams` は重さをグラムで表すために付けた `i64` の別名です。`filter` は荷物の重さを一つずつ `heavy` に渡します。`heavy` が `true` を返したときの重さが、元の順に結果の配列に入ります。デスクトップ版とローカル HTTP 版では、型別名と `filter` に対応した Cerune CLI を使います。
+
+```cerune
+import "std:collections::transform" as transform;
+
+type Grams = i64;
+
+fn heavy(weight: Grams) -> bool:
+    return weight > 500;
+
+weights: = [500, 620, 480, 550];
+selected: [Grams] = transform::filter(borrow weights, fn heavy);
+if (array_len(selected) > 0):
+    print(selected);
+else:
+    print("none");
+```
+
+1. **Modules** で **Emit** を押します。`type Grams → i64` の `Grams` を選ぶと、3 行目の別名が選択されます。右側の `i64` を選ぶと、元の型に移ります。
+2. **2 uses** を開きます。この例を 1 行目から入力すると、`5:18` は引数 `weight` の型、`9:12` は配列 `selected` の要素の型を指します。行と列は 1 から数えます。
+3. `transform ← std:collections::transform` を開きます。`filter` の中で `invoke(matches, items[index])` を探します。この式が `heavy` を呼び出します。
+4. 元のタブに戻り、**IR** で **Emit** を押します。`heavy` の引数 `weight` の型は `i64` と表示されます。
+5. **Execution** で **VM** を選び、**Run** を押すと `[620, 550]` が表示されます。`weight > 500` を `weight > 700` に変えてもう一度実行すると、該当する荷物が 0 個になり、`else` の `none` が表示されます。
+
+別名の位置は Cerune が返したソース記録から読み取ります。別名の情報がない版では、ファイルと `import` の一覧が表示されます。別のファイルへ移ったら **Emit** でそのファイルの一覧を表示します。移動先のタブを編集中なら、内容を確認して保存してから、元のタブで再度 **Emit** を押します。
+
+## 月の絵文字はどこから始まるか
+
+[scalar_positions.ceru](https://github.com/Cerune-Lang/Cerune/blob/2e00aa1836cba738333ec38d936367afd253a0c3/examples/scalar_positions.ceru) をエディタに貼り付けて実行します。`港のCafe\u{301}🌙` の先頭を 0 として数えると、月にはバイト位置 12 から 15 までを使います。`s ← std:string::scalars` を開くと、`fold` が読み取った文字の末尾を次の開始位置に使う様子を追えます。
+
+末尾に次の行を追加してみましょう。
+
+```cerune
+print(s::next(label, 13));
+```
+
+13 は月を表す 4 バイトの途中です。実行結果の最後に `Inside{}` が増えます。13 を 16 に変えると、文字列の末尾を表す `End{}` になります。
+
+## トレーに残っている荷物だけを探す
+
+トレーに置ける荷物は 3 個です。最後の 620 g の荷物を取り出し、個数を 2 に直しました。記録に残った 620 g を検索に含めるとどうなるでしょうか。
+
+```cerune
+import "std:collections::search" as items;
+
+type Tray { grams: [i64; 3], count: i64 }
+fn heavy(weight: i64) -> bool {
+    return weight > 500;
+}
+
+tray: Tray = Tray { grams: [320, 460, 620], count: 2 };
+print(items::position_if(borrow tray.grams[0 .. tray.count], fn heavy));
+print(items::position_if(borrow tray.grams, fn heavy));
+```
+
+**Run** を押します。最初の検索は 320 g と 460 g を調べて `None{}`、全 3 枠を調べると `Some{value: 2}` です。`count: 3` に戻して 2 行を比べてみましょう。
+
+**IR** で `array.borrow-fixed` を探すと、`tray` の `grams` を関数に貸す箇所が分かります。Web 版に同梱の処理系か、Cerune v0.14.0 の開発版で試せます。
+
 ## 改行や空の出力を確かめる
 
 **Execution** で **VM** を選び、次の例を一つずつ **Run** します。成功すると、返された文字列の UTF-8 バイト数が表示されます。**Escapes** で、再実行せずに通常表示と 1 行の JSON 文字列を切り替えられます。

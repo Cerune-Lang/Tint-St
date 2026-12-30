@@ -87,7 +87,7 @@ function moduleFiles(raw: string, sourcePath: string | null): ModuleFile[] {
     throw new Error("Invalid Cerune source bundle");
   }
 
-  return bundle.files.map((file: ModuleFile, index: number) => {
+  const files: ModuleFile[] = bundle.files.map((file: ModuleFile, index: number) => {
     if (
       !Number.isSafeInteger(file?.id) ||
       file.id < 0 ||
@@ -101,6 +101,16 @@ function moduleFiles(raw: string, sourcePath: string | null): ModuleFile[] {
     const name = index === 0 && sourcePath ? sourcePath : file.name;
     return { id: file.id, name, text: file.text };
   });
+
+  // Match the HTTP and desktop response shape, including pre-alias compilers.
+  if (Array.isArray(bundle.type_aliases)) {
+    const byId = new Map(files.map(file => [file.id, file]));
+    for (const alias of bundle.type_aliases) {
+      const owner = byId.get(alias?.definition?.file);
+      if (owner) (owner.typeAliases ??= []).push(alias);
+    }
+  }
+  return files;
 }
 
 function observe(
