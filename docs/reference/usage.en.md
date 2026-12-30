@@ -17,7 +17,7 @@
 | Backends | C, LLVM, QBE, WAT, native LIR / ASM / Object, VM bytecode |
 | Execution | Explicitly run one of IR / MIR / SSA / VM |
 | Compare | Compare Windows x64 and Linux x86-64 output |
-| Modules | Browse imported Cerune files |
+| Modules | Open imported files and standard modules |
 | Snapshot / History | Save outputs and compare them against current results |
 
 When you edit a program, Tint* underlines the first character Cerune points to. In `print("青🌙");print(missing);` placing the cursor just before the underlined `m` displays `1:19`. Columns start at 1 and count Unicode scalars. The 🌙 occupies one column, while a base letter followed by a combining mark occupies two.
@@ -31,6 +31,19 @@ Save writes the text from the moment you pressed the key. You can keep typing or
 | Browser with local HTTP | For a file chosen in the browser, the server resolves relative imports from its working directory. The browser file name alone cannot identify a server file for renaming. |
 
 Tint* checks the document again after its first save, Save As or a rename. When you open an imported module from Modules, choose its destination on the first save.
+
+## Read a standard module
+
+On the desktop or with the local HTTP server, enter this example, select **Modules** and click **Emit**.
+
+```cerune
+import "std:num::format" as fmt;
+print(fmt::decimal_u64(7u64));
+```
+
+Select `fmt ← std:num::format` to open the source that Cerune returned. The list also shows imports inside standard modules. Each row links to the source whose name matches exactly, including case.
+
+Use **Save** to keep a copy of your edits. Tint* starts checking that file after you save it.
 
 ## Check line endings and empty output
 
