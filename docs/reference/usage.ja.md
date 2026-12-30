@@ -77,7 +77,7 @@ else:
 
 ## 月の絵文字はどこから始まるか
 
-[scalar_positions.ceru](https://github.com/Cerune-Lang/Cerune/blob/b9a9f998906edbf0e1c947981e69000671307337/examples/scalar_positions.ceru) をエディタに貼り付けて実行します。`港のCafe\u{301}🌙` の先頭を 0 として数えると、月にはバイト位置 12 から 15 までを使います。`s ← std:string::scalars` を開くと、`fold` が読み取った文字の末尾を次の開始位置に使う様子を追えます。
+[scalar_positions.ceru](https://github.com/Cerune-Lang/Cerune/blob/2e00aa1836cba738333ec38d936367afd253a0c3/examples/scalar_positions.ceru) をエディタに貼り付けて実行します。`港のCafe\u{301}🌙` の先頭を 0 として数えると、月にはバイト位置 12 から 15 までを使います。`s ← std:string::scalars` を開くと、`fold` が読み取った文字の末尾を次の開始位置に使う様子を追えます。
 
 末尾に次の行を追加してみましょう。
 

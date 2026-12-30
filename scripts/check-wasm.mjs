@@ -30,6 +30,22 @@ print(array_len(items).add(7));`;
   }
 });
 
+test("an indented binding-else skips malformed and out-of-range rows", () => {
+  const source = `import "std:num" as num;
+
+fn total() -> i64:
+    mut sum: i64 = 0;
+    for (text: string in ["12", "pending", "9223372036854775808", "-5"]):
+        num::ParseI64::Value { value: n } = num::parse_i64(text) else:
+            print("skipped");
+            continue;
+        sum = sum + n;
+    return sum;
+
+print(total());`;
+  checkOutput(source, "skipped\nskipped\n7\n");
+});
+
 test("Modules returns the editor text and transitive standard imports", () => {
   const capabilities = JSON.parse(wasm.capabilities());
   assert.equal(capabilities.modules, true);

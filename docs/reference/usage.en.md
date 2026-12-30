@@ -77,7 +77,7 @@ Tint* reads alias locations from the source record supplied by Cerune. Older com
 
 ## Where does the moon emoji start?
 
-Paste [scalar_positions.ceru](https://github.com/Cerune-Lang/Cerune/blob/b9a9f998906edbf0e1c947981e69000671307337/examples/scalar_positions.ceru) into the editor and run it. In `港のCafe\u{301}🌙` the moon starts at byte offset 12 and ends just before offset 16, counting from zero. Open `s ← std:string::scalars` to see how `fold` uses the end of one scalar as the start of the next.
+Paste [scalar_positions.ceru](https://github.com/Cerune-Lang/Cerune/blob/2e00aa1836cba738333ec38d936367afd253a0c3/examples/scalar_positions.ceru) into the editor and run it. In `港のCafe\u{301}🌙` the moon starts at byte offset 12 and ends just before offset 16, counting from zero. Open `s ← std:string::scalars` to see how `fold` uses the end of one scalar as the start of the next.
 
 Add this line at the end.
 
