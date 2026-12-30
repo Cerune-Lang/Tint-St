@@ -14,7 +14,7 @@ Tint* is a visual tool for inspecting [Cerune](https://github.com/Cerune-Lang/Ce
 
 ## Try it
 
-The [browser version](https://tint.hokutaka.dev/) requires no installation. It runs Cerune through WebAssembly and does not support native code generation or target comparison.
+[Run Cerune in your browser](https://tint.hokutaka.dev/) and [open a standard module](docs/reference/usage.en.md#read-a-standard-module) to see how a function works.
 
 For desktop development, install the [Cerune CLI and Tauri prerequisites](docs/development.en.md).
 

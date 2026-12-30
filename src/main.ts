@@ -1045,6 +1045,11 @@ function openPath(path: string) {
 }
 
 function openModule(module: ModuleFile) {
+  // The browser's memory entry represents the existing untitled editor.
+  if (environment.kind === "wasm" && module.name === "<memory>") {
+    switchToFile("");
+    return;
+  }
   const existing = openPath(module.name);
   if (existing) {
     switchToFile(existing);

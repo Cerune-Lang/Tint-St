@@ -74,12 +74,15 @@ workspace/
 └── Tint-St/
 ```
 
-Install Rust's `wasm32-unknown-unknown` target and `wasm-pack`, then run:
+Use the Cerune commit pinned by `CERUNE_REF` in the [Pages workflow](../.github/workflows/pages.yml) in the sibling `Cerune/` directory. The tests compare IR, MIR and VM output for `examples/packet_log.ceru`, `examples/parcel_totals.ceru` and `examples/point_path.ceru`.
+
+Install Rust’s `wasm32-unknown-unknown` target and `wasm-pack`, then run the following in `Tint-St/`.
 
 ```sh
 npm ci
-npm run build:pages
 npm run test:wasm
+npm run build:pages
+node --test scripts/check-wasm.mjs
 ```
 
-See [pages.yml](../.github/workflows/pages.yml) for GitHub Pages build settings.
+`npm run test:wasm` checks diagnostics and evaluation order in Rust. `npm run build:pages` recreates `public/wasm/`. The last command loads the generated WebAssembly directly in Node.js.

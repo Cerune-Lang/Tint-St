@@ -29,7 +29,7 @@ const wasmCapabilities: BackendCapabilities = {
   observe: true,
   execute: true,
   compare: false,
-  modules: false,
+  modules: true,
   snapshots: false,
   rename: false,
 
@@ -41,6 +41,7 @@ const wasmCapabilities: BackendCapabilities = {
     "irOutput",
     "mirOutput",
     "vmOutput",
+    "modules",
   ],
 
   executionPaths: ["ir", "mir", "vm"],
@@ -100,6 +101,7 @@ test("wasm capabilities expose only the wasm-supported outputs", () => {
     "irOutput",
     "mirOutput",
     "vmOutput",
+    "modules",
   ];
 
   for (const kind of ALL_OUTPUTS) {
@@ -123,7 +125,6 @@ test("wasm disables native-only outputs", () => {
     "ssaOutput",
     "manifest",
     "cmpLlvm",
-    "modules",
   ] as const) {
     assert.equal(
       outputAvailable(kind, wasmCapabilities),
