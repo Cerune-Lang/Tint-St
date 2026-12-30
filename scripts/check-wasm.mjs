@@ -46,6 +46,27 @@ print(fmt::decimal_u64_padded(7u64, 4));`;
   checkOutput(source, 'Some{value: "0007"}\n');
 });
 
+test("scalar traversal locates the moon by UTF-8 byte offsets", () => {
+  const source = String.raw`import "std:string::scalars" as s;
+import "std:string" as str;
+
+const LABEL: string = "港のCafe\u{301}🌙";
+const MOON: u32 = 127769;
+
+fn visit(count: i64, item: s::Scalar) -> i64:
+    if (item.value == MOON):
+        print((item.start, item.end));
+        print(str::slice(LABEL, item.start, item.end));
+    return count + 1;
+
+print(s::fold(LABEL, 0, fn visit));
+print(s::next(LABEL, 13));`;
+  const { files } = JSON.parse(wasm.emit_sources(source));
+  assert.ok(files.some(file => file.name === "std:string::scalars" && file.kind === "standard"));
+  // The combining accent counts as one scalar. Byte 13 is inside the moon.
+  checkOutput(source, '(12, 16)\nSome{value: "🌙"}\n8\nInside{}\n');
+});
+
 test("both usage guides show the same parcel filter and its empty result", () => {
   function parcelExample(language) {
     const url = new URL(`../docs/reference/usage.${language}.md`, import.meta.url);
